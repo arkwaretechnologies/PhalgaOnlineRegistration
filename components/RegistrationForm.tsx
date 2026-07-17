@@ -48,7 +48,7 @@ const DEFAULT_PROVINCES = [
   'ZAMBOANGA DEL SUR'
 ];
 
-const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','5XL','8XL'];
+const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
 const ANC_TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1192,31 +1192,19 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     <div className="min-h-screen bg-gray-50 py-4 sm:py-6 md:py-8 px-3 sm:px-4">
       <div className={`${isAnc ? 'max-w-5xl' : 'max-w-screen-2xl'} mx-auto`}>
         <form ref={registrationFormRef} onSubmit={handleSubmit} className="bg-white rounded-lg shadow-lg p-4 sm:p-6 md:p-8">
-          {/* Header with Logos */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-2 mb-6 sm:mb-8">
-            <div className="flex-shrink-0 hidden sm:block">
-              <img
-                src="/left.png"
-                alt="PHALGA Logo Left"
-                className="h-16 sm:h-20 md:h-24 w-auto object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            </div>
-            <div className="flex-1 text-center order-2 sm:order-1">
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900">PhALGA Registration Form</h1>
-            </div>
-            <div className="flex-shrink-0 hidden sm:block order-1 sm:order-2">
-              <img
-                src="/right.png"
-                alt="PHALGA Logo Right"
-                className="h-16 sm:h-20 md:h-24 w-auto object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            </div>
+          {/* Centered PhALGA logo above title */}
+          <div className="flex flex-col items-center mb-6 sm:mb-8">
+            <img
+              src="/Phalga logo.png"
+              alt="PHALGA"
+              className="h-16 sm:h-20 md:h-24 w-auto object-contain mb-2"
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = 'none';
+              }}
+            />
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 text-center leading-tight">
+              PhALGA Registration Form
+            </h1>
           </div>
 
           {/* Session expired notice */}

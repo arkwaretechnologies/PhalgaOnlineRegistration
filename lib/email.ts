@@ -156,13 +156,11 @@ export async function sendRegistrationConfirmation(
       console.error('   Example: NEXT_PUBLIC_APP_URL=https://registration.phalga.org');
     }
     
-    const leftImageUrl = `${baseUrl}/left.png`;
-    const rightImageUrl = `${baseUrl}/right.png`;
+    const logoImageUrl = `${baseUrl}/Phalga%20logo.png`;
     const viewUrl = data.viewUrl || `${baseUrl}/view/${data.transId}${data.confcode ? `?confcode=${encodeURIComponent(data.confcode)}` : ''}`;
     
     // // console.log('Email image URLs:', { 
-    // //   leftImageUrl, 
-    // //   rightImageUrl, 
+    // //   logoImageUrl, 
     // //   baseUrl,
     // //   viewUrl,
     // //   nextPublicAppUrl: process.env.NEXT_PUBLIC_APP_URL,
@@ -207,40 +205,31 @@ export async function sendRegistrationConfirmation(
         <table role="presentation" style="width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
           <!-- Header -->
           <tr>
-            <td style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; text-align: center; border-radius: 8px 8px 0 0; position: relative;">
+            <td style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 24px 30px; text-align: center; border-radius: 8px 8px 0 0;">
               <table role="presentation" style="width: 100%; border-collapse: collapse;">
                 <tr>
-                  <td style="width: 30%; vertical-align: middle; text-align: left; padding: 0 10px;">
+                  <td style="text-align: center; padding: 0 0 12px 0;">
                     <!--[if mso]>
-                    <v:image src="${leftImageUrl}" style="width:120px;height:auto;" />
+                    <v:image src="${logoImageUrl}" style="width:80px;height:auto;" />
                     <![endif]-->
                     <img 
-                      src="${leftImageUrl}" 
+                      src="${logoImageUrl}" 
                       alt="PHALGA" 
-                      width="120"
-                      style="max-width: 120px; width: 120px; height: auto; display: block; border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic;" 
+                      width="80"
+                      style="max-width: 80px; width: 80px; height: auto; display: block; margin: 0 auto; border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic;" 
                     />
                   </td>
-                  <td style="width: 40%; vertical-align: middle; text-align: center; padding: 0 10px;">
+                </tr>
+                <tr>
+                  <td style="text-align: center; padding: 0;">
                     <h1 style="margin: 0; color: #ffffff; font-size: 24px; font-weight: bold; line-height: 1.2;">
                       ${conferenceName}
                     </h1>
                     ${formattedDateRange ? `<p style="margin: 8px 0 0 0; color: #ffffff; font-size: 14px; opacity: 0.9;">${formattedDateRange}</p>` : ''}
-                    ${venue ? `<p style="margin: ${formattedDateRange ? '4px' : '8px'} 0 0 0; color: #ffffff; font-size: 14px; opacity: 0.9;">${venue}</p>` : ''}
+                    ${venue ? `<p style="margin: ${formattedDateRange ? '12px' : '8px'} 0 0 0; color: #ffffff; font-size: 14px; opacity: 0.9;">${venue}</p>` : ''}
                     <p style="margin: ${venue ? '10px' : formattedDateRange ? '8px' : '10px'} 0 0 0; color: #ffffff; font-size: 16px;">
                       Registration Confirmation
                     </p>
-                  </td>
-                  <td style="width: 30%; vertical-align: middle; text-align: right; padding: 0 10px;">
-                    <!--[if mso]>
-                    <v:image src="${rightImageUrl}" style="width:120px;height:auto;" />
-                    <![endif]-->
-                    <img 
-                      src="${rightImageUrl}" 
-                      alt="PHALGA" 
-                      width="120"
-                      style="max-width: 120px; width: 120px; height: auto; display: block; margin-left: auto; border: 0; outline: none; text-decoration: none; -ms-interpolation-mode: bicubic;" 
-                    />
                   </td>
                 </tr>
               </table>

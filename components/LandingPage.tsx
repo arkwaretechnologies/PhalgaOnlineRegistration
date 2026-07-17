@@ -324,34 +324,23 @@ export default function LandingPage() {
     >
       <div className="w-full max-w-md relative z-10 flex flex-col items-center">
         {/* Main card */}
-        <div className="rounded-2xl shadow-xl w-full p-6 sm:p-8 bg-white/100 backdrop-blur-sm">
-          {/* Title with left/right images */}
-          <div className="flex items-center justify-center gap-2 sm:gap-3 mb-3">
-            <div className="relative h-10 w-10 sm:h-16 sm:w-16 flex-shrink-0 overflow-hidden" >
+        <div className="rounded-2xl shadow-xl w-full px-6 pb-6 pt-3 sm:px-8 sm:pb-8 sm:pt-4 bg-white/100 backdrop-blur-sm">
+          {/* Centered PhALGA logo above title */}
+          <div className="flex flex-col items-center mb-2">
+            <div className="relative h-16 w-16 sm:h-20 sm:w-20 mb-1">
               <Image
-                src="/left.png"
-                alt=""
+                src="/Phalga logo.png"
+                alt="PhALGA"
                 fill
-                sizes="(max-width: 640px) 80px, 128px"
-                className="object-cover"
+                sizes="(max-width: 640px) 64px, 80px"
+                className="object-contain"
                 priority
                 unoptimized
               />
             </div>
-            <h1 className="font-sans text-2xl sm:text-3xl font-bold text-center" style={{ color: '#555555' }}>
+            <h1 className="font-sans text-2xl sm:text-3xl font-bold text-center leading-tight" style={{ color: '#1A1A1D' }}>
               <span className="block sm:inline">PhALGA Online Registration System</span>
             </h1>
-            <div className="relative h-10 w-10 sm:h-16 sm:w-16 flex-shrink-0 overflow-hidden" >
-              <Image
-                src="/right.png"
-                alt=""
-                fill
-                sizes="(max-width: 640px) 80px, 128px"
-                className="object-cover"
-                priority
-                unoptimized
-              />
-            </div>
           </div>
 
           {venuesLoading ? (
@@ -362,7 +351,7 @@ export default function LandingPage() {
             <>
               {/* Conference name - same style as single venue */}
               {venues[0]?.name && (
-                <p className="text-center text-sm sm:text-base font-semibold tracking-wide mb-1 mt-6" style={{ color: '#555555' }}>
+                <p className="text-center text-sm sm:text-base font-semibold tracking-wide mb-1 mt-6" style={{ color: '#1A1A1D' }}>
                   {venues[0].name}
                 </p>
               )}
@@ -451,7 +440,7 @@ export default function LandingPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                           </svg>
                         </span>
-                        <p className="text-sm sm:text-base" style={{ color: '#555555' }}>{dateStr}</p>
+                        <p className="text-sm sm:text-base" style={{ color: '#1A1A1D' }}>{dateStr}</p>
                       </div>
                     )}
                     {venueStr && (
@@ -463,7 +452,7 @@ export default function LandingPage() {
                               <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                             </svg>
                           </span>
-                          <p className="text-center text-sm sm:text-base leading-snug break-words" style={{ color: '#555555' }}>
+                          <p className="text-center text-sm sm:text-base leading-snug break-words" style={{ color: '#1A1A1D' }}>
                             {venueStr}
                           </p>
                         </div>
@@ -518,7 +507,7 @@ export default function LandingPage() {
               </div>
               {/* Registration Verification - requires venue selection first */}
               <div>
-                <h2 className="flex items-center gap-2 text-base sm:text-lg font-semibold mb-3" style={{ color: '#555555' }}>
+                <h2 className="flex items-center gap-2 text-base sm:text-lg font-semibold mb-3" style={{ color: '#1A1A1D' }}>
                   <span
                     className="inline-flex items-center justify-center w-7 h-7 rounded-full flex-shrink-0 border-2"
                     style={{ borderColor: '#D4B165' }}
@@ -567,7 +556,7 @@ export default function LandingPage() {
           ) : (
             <>
           {/* Conference name - plain text (single venue) */}
-          <p className="text-center text-sm sm:text-base font-semibold  tracking-wide mb-1 mt-6" style={{ color: '#555555' }}>
+          <p className="text-center text-sm sm:text-base font-semibold  tracking-wide mb-1 mt-6" style={{ color: '#1A1A1D' }}>
             {conferenceName}
           </p>
 
@@ -579,7 +568,7 @@ export default function LandingPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
               </span>
-              <p className="text-sm sm:text-base" style={{ color: '#555555' }}>{dateRangeStr}</p>
+              <p className="text-sm sm:text-base" style={{ color: '#1A1A1D' }}>{dateRangeStr}</p>
             </div>
           )}
 
@@ -593,7 +582,7 @@ export default function LandingPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                   </svg>
                 </span>
-                <p className="text-center text-sm sm:text-base leading-snug break-words" style={{ color: '#555555' }}>
+                <p className="text-center text-sm sm:text-base leading-snug break-words" style={{ color: '#1A1A1D' }}>
                   {venueStr}
                 </p>
               </div>
@@ -667,7 +656,7 @@ export default function LandingPage() {
 
           {/* Registration Verification */}
           <div>
-            <h2 className="flex items-center gap-2 text-base sm:text-lg font-semibold mb-3" style={{ color: '#555555' }}>
+            <h2 className="flex items-center gap-2 text-base sm:text-lg font-semibold mb-3" style={{ color: '#1A1A1D' }}>
               <span
                 className="inline-flex items-center justify-center w-7 h-7 rounded-full flex-shrink-0 border-2"
                 style={{ borderColor: '#D4B165' }}

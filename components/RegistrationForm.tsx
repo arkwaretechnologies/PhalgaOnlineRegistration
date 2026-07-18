@@ -1854,7 +1854,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         type="text"
                         value={participant.lastName}
                         onChange={(e) => updateParticipant(participant.id, 'lastName', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
                         required
                       />
                     </td>
@@ -1863,7 +1863,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         type="text"
                         value={participant.firstName}
                         onChange={(e) => updateParticipant(participant.id, 'firstName', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
                         required
                       />
                     </td>
@@ -1873,7 +1873,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           type="text"
                           value={participant.middleInit}
                           onChange={(e) => updateParticipant(participant.id, 'middleInit', e.target.value.toUpperCase())}
-                          className="w-10 flex-shrink-0 px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                          className="w-10 flex-shrink-0 px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
                           maxLength={2}
                           disabled={!!participant.middleNameNotApplicable}
                         />
@@ -1893,7 +1893,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         type="text"
                         value={participant.suffix}
                         onChange={(e) => updateParticipant(participant.id, 'suffix', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
                         maxLength={12}
                       />
                     </td>

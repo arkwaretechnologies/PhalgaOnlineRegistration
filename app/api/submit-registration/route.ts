@@ -202,7 +202,7 @@ export async function POST(request: Request) {
     const regdate = getManilaTime();
 
     // Build participants array for atomic RPC (duplicate check + insert under advisory lock)
-    const participants: Record<string, string | null>[] = [];
+    const participants: Record<string, string | boolean | null>[] = [];
     for (let i = 0; i < detailcount; i++) {
       const expirydateStr = (formData[`EXPIRYDATE|${i}`] || '').toString().trim();
       let expirydate: string | null = null;
@@ -212,6 +212,8 @@ export async function POST(request: Request) {
       }
       const provincialleague = (formData[`PROVINCIALLEAGUE|${i}`] || '').toString().trim().toUpperCase() || null;
       const phalgamember = (formData[`MEMBER|${i}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : null;
+      const nonPorkRaw = (formData[`NON_PORK|${i}`] || '').toString().trim().toLowerCase();
+      const non_pork = nonPorkRaw === 'true' || nonPorkRaw === '1' || nonPorkRaw === 'y' || nonPorkRaw === 'yes';
       const participantProvince = (formData[`PROVINCE|${i}`] || province).toString().trim().toUpperCase();
       participants.push({
         lastname: (formData[`LASTNAME|${i}`] || '').toString().trim().toUpperCase(),
@@ -228,6 +230,7 @@ export async function POST(request: Request) {
         expirydate,
         provincialleague,
         phalgamember,
+        non_pork,
         email: (formData[`EMAIL|${i}`] || '').toString().trim().toLowerCase()
       });
     }
@@ -356,6 +359,7 @@ export async function POST(request: Request) {
             .update({
               provincialleague: row.provincialleague ?? null,
               phalgamember: row.phalgamember ?? null,
+              non_pork: !!row.non_pork,
             })
             .eq('regid', regId)
             .eq('confcode', confcode)

@@ -23,6 +23,7 @@ interface Participant {
   tshirt: string;
   member?: boolean;
   nonMember?: boolean;
+  nonPork?: boolean;
   contactNo?: string;
   email?: string;
 }
@@ -103,6 +104,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     tshirt: '',
     member: false,
     nonMember: false,
+    nonPork: false,
     contactNo: '',
     email: ''
   }]);
@@ -537,6 +539,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       tshirt: '',
       member: false,
       nonMember: false,
+      nonPork: false,
       contactNo: '',
       email: ''
     }]);
@@ -574,6 +577,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       tshirt: '',
       member: false,
       nonMember: false,
+      nonPork: false,
       contactNo: '',
       email: ''
     };
@@ -651,6 +655,13 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
           expiryDate: checked ? '' : (p.expiryDate ?? ''),
         };
       }));
+      return;
+    }
+    if (field === 'nonPork') {
+      const checked = value === true;
+      setParticipants(participants.map(p =>
+        p.id === id ? { ...p, nonPork: checked } : p
+      ));
       return;
     }
     const strValue = typeof value === 'string' ? value : '';
@@ -954,7 +965,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       PROVINCE: (province ?? '').toString().trim(),
       LGU: (lgu ?? '').toString().trim(),
       LGU_PSGC: (selectedLguPsgc ?? '').toString().trim(),
-      CONTACTPERSON: (contactPerson ?? '').toString().trim(),
+      CONTACTPERSON: (contactPerson ?? '').toString().trim().toUpperCase(),
       CONTACTNUMBER: (contactNo ?? '').toString().trim(),
       EMAILADDRESS: (emailAddress ?? '').toString().trim(),
       DETAILCOUNT: participants.length.toString()
@@ -974,6 +985,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       formData[`EXPIRYDATE|${index}`] = isAnc ? (p.expiryDate ?? '').toString().trim() : '';
       formData[`PROVINCIALLEAGUE|${index}`] = isAnc ? (p.provincialLeague ?? '').toString().trim() : '';
       formData[`MEMBER|${index}`] = isAnc && p.member ? 'Y' : '';
+      formData[`NON_PORK|${index}`] = p.nonPork ? 'true' : 'false';
       formData[`CONTACTNUMBER|${index}`] = isAnc
         ? (p.contactNo ?? '').toString().trim()
         : (contactNo ?? '').toString().trim();
@@ -1275,7 +1287,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                 type="text"
                 value={contactPerson}
                 onChange={(e) => {
-                  setContactPerson(e.target.value);
+                  setContactPerson(e.target.value.toUpperCase());
                   // Clear error message when user types
                   if (contactPersonError) {
                     setContactPersonError('');
@@ -1405,7 +1417,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                     type="text"
                     value={contactPerson}
                     onChange={(e) => {
-                      setContactPerson(e.target.value);
+                      setContactPerson(e.target.value.toUpperCase());
                       // Clear error message when user types
                       if (contactPersonError) {
                         setContactPersonError('');
@@ -1750,6 +1762,15 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             />
                             <span className="text-sm font-semibold text-gray-700">Non-Member</span>
                           </label>
+                          <label className="flex items-center gap-2 select-none">
+                            <input
+                              type="checkbox"
+                              checked={!!participant.nonPork}
+                              onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
+                              className="rounded border-gray-300"
+                            />
+                            <span className="text-sm font-semibold text-gray-700">NON PORK</span>
+                          </label>
                         </div>
                       </>
                     ) : (
@@ -1796,6 +1817,15 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             ))}
                           </select>
                         </div>
+                        <label className="flex items-center gap-2 select-none">
+                          <input
+                            type="checkbox"
+                            checked={!!participant.nonPork}
+                            onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
+                            className="rounded border-gray-300"
+                          />
+                          <span className="text-sm font-semibold text-gray-700">NON PORK</span>
+                        </label>
                       </>
                     )}
                   </div>
@@ -1811,7 +1841,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             <table className="w-full border-collapse border border-gray-300">
               <thead>
                 <tr>
-                  <th colSpan={isAnc ? 11 : 9} className="border border-gray-300 p-2 bg-gray-200 text-center">
+                  <th colSpan={isAnc ? 12 : 10} className="border border-gray-300 p-2 bg-gray-200 text-center">
                     <span className="text-lg font-bold text-gray-900">LIST OF PARTICIPANTS</span>
                     <span className="ml-4 text-base font-normal text-gray-700">
                       (Total: {participants.length} {participants.length === 1 ? 'participant' : 'participants'})
@@ -1841,6 +1871,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                   {isAnc && (
                     <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-20">MEMBER</th>
                   )}
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-24">NON PORK</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 text-gray-900 w-32">ACTIONS</th>
                 </tr>
               </thead>
@@ -2051,6 +2082,17 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         </div>
                       </td>
                     )}
+                    <td className="border border-gray-300 p-1 bg-blue-50 w-24 text-center">
+                      <label className="inline-flex items-center justify-center select-none">
+                        <input
+                          type="checkbox"
+                          checked={!!participant.nonPork}
+                          onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
+                          className="w-4 h-4 rounded border-gray-300"
+                          aria-label="NON PORK"
+                        />
+                      </label>
+                    </td>
                     <td className="border border-gray-300 p-1">
                       <div className="flex gap-1">
                         <button
@@ -2326,6 +2368,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             {isAnc && (
                               <div><span className="font-semibold text-gray-700">Member:</span> <span className="text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</span></div>
                             )}
+                            <div><span className="font-semibold text-gray-700">NON PORK:</span> <span className="text-gray-900">{(pendingFormData[`NON_PORK|${index}`] || '').toString().trim().toLowerCase() === 'true' ? 'Y' : 'N'}</span></div>
                           </div>
                         </div>
                       );
@@ -2368,6 +2411,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           {isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">Member</th>
                           )}
+                          <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">NON PORK</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2406,6 +2450,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               {isAnc && (
                                 <td className="border border-gray-300 p-2 text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
                               )}
+                              <td className="border border-gray-300 p-2 text-gray-900 text-center">
+                                {(pendingFormData[`NON_PORK|${index}`] || '').toString().trim().toLowerCase() === 'true' ? 'Y' : 'N'}
+                              </td>
                             </tr>
                           );
                         })}

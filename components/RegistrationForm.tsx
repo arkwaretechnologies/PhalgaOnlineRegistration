@@ -23,7 +23,7 @@ interface Participant {
   tshirt: string;
   member?: boolean;
   nonMember?: boolean;
-  nonPork?: boolean;
+  foodPreference?: string;
   contactNo?: string;
   email?: string;
 }
@@ -51,6 +51,7 @@ const DEFAULT_PROVINCES = [
 
 const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
 const ANC_TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
+const FOOD_PREFERENCE_OPTIONS = ['ANY DISH', 'NON PORK'];
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -104,7 +105,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     tshirt: '',
     member: false,
     nonMember: false,
-    nonPork: false,
+    foodPreference: '',
     contactNo: '',
     email: ''
   }]);
@@ -539,7 +540,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       tshirt: '',
       member: false,
       nonMember: false,
-      nonPork: false,
+      foodPreference: '',
       contactNo: '',
       email: ''
     }]);
@@ -577,7 +578,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       tshirt: '',
       member: false,
       nonMember: false,
-      nonPork: false,
+      foodPreference: '',
       contactNo: '',
       email: ''
     };
@@ -655,13 +656,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
           expiryDate: checked ? '' : (p.expiryDate ?? ''),
         };
       }));
-      return;
-    }
-    if (field === 'nonPork') {
-      const checked = value === true;
-      setParticipants(participants.map(p =>
-        p.id === id ? { ...p, nonPork: checked } : p
-      ));
       return;
     }
     const strValue = typeof value === 'string' ? value : '';
@@ -846,6 +840,11 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
         setShowErrorModal(true);
         return;
       }
+      if (!p.foodPreference || p.foodPreference.trim() === '') {
+        setErrorModalMessage(`Participant ${i + 1}: FOOD PREFERENCE is required.`);
+        setShowErrorModal(true);
+        return;
+      }
 
       if (isAnc) {
         const posU = (p.position || '').toString().trim().toUpperCase();
@@ -985,7 +984,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       formData[`EXPIRYDATE|${index}`] = isAnc ? (p.expiryDate ?? '').toString().trim() : '';
       formData[`PROVINCIALLEAGUE|${index}`] = isAnc ? (p.provincialLeague ?? '').toString().trim() : '';
       formData[`MEMBER|${index}`] = isAnc && p.member ? 'Y' : '';
-      formData[`NON_PORK|${index}`] = p.nonPork ? 'true' : 'false';
+      formData[`FOOD_PREFERENCE|${index}`] = (p.foodPreference ?? '').toString().trim().toUpperCase();
       formData[`CONTACTNUMBER|${index}`] = isAnc
         ? (p.contactNo ?? '').toString().trim()
         : (contactNo ?? '').toString().trim();
@@ -1762,15 +1761,20 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             />
                             <span className="text-sm font-semibold text-gray-700">Non-Member</span>
                           </label>
-                          <label className="flex items-center gap-2 select-none">
-                            <input
-                              type="checkbox"
-                              checked={!!participant.nonPork}
-                              onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
-                              className="rounded border-gray-300"
-                            />
-                            <span className="text-sm font-semibold text-gray-700">NON PORK</span>
-                          </label>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">FOOD PREFERENCE *</label>
+                          <select
+                            value={participant.foodPreference || ''}
+                            onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
+                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            required
+                          >
+                            <option value="">Select...</option>
+                            {FOOD_PREFERENCE_OPTIONS.map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
                         </div>
                       </>
                     ) : (
@@ -1817,15 +1821,20 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             ))}
                           </select>
                         </div>
-                        <label className="flex items-center gap-2 select-none">
-                          <input
-                            type="checkbox"
-                            checked={!!participant.nonPork}
-                            onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
-                            className="rounded border-gray-300"
-                          />
-                          <span className="text-sm font-semibold text-gray-700">NON PORK</span>
-                        </label>
+                        <div>
+                          <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">FOOD PREFERENCE *</label>
+                          <select
+                            value={participant.foodPreference || ''}
+                            onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
+                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            required
+                          >
+                            <option value="">Select...</option>
+                            {FOOD_PREFERENCE_OPTIONS.map(opt => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        </div>
                       </>
                     )}
                   </div>
@@ -1838,41 +1847,37 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
           {/* Participants Table - Desktop Layout (non-ANC only) */}
           {!isAnc && (
           <div className="hidden md:block overflow-x-auto mb-6">
-            <table className="w-full border-collapse border border-gray-300">
+            <div className="border border-gray-300 border-b-0 p-2 bg-gray-200 text-center">
+              <span className="text-lg font-bold text-gray-900">LIST OF PARTICIPANTS</span>
+              <span className="ml-4 text-base font-normal text-gray-700">
+                (Total: {participants.length} {participants.length === 1 ? 'participant' : 'participants'})
+              </span>
+            </div>
+            <table className="w-full min-w-[1100px] table-fixed border-collapse border border-gray-300">
+              <colgroup>
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '4%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '8%' }} />
+              </colgroup>
               <thead>
                 <tr>
-                  <th colSpan={isAnc ? 12 : 10} className="border border-gray-300 p-2 bg-gray-200 text-center">
-                    <span className="text-lg font-bold text-gray-900">LIST OF PARTICIPANTS</span>
-                    <span className="ml-4 text-base font-normal text-gray-700">
-                      (Total: {participants.length} {participants.length === 1 ? 'participant' : 'participants'})
-                    </span>
-                  </th>
-                </tr>
-                <tr>
-                  <th className={`border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 ${isAnc ? 'min-w-[220px]' : 'min-w-[190px]'}`}>LAST NAME</th>
-                  <th className={`border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 ${isAnc ? 'min-w-[220px]' : 'min-w-[190px]'}`}>FIRST NAME</th>
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-10">M.I.</th>
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-16">SUFFIX</th>
-                  <th className={`border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 ${isAnc ? 'w-72' : 'w-56'}`}>POSITION</th>
-                  {isAnc ? (
-                    <>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[180px]">LGU</th>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[84px]">PRC NO</th>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[56px]">EXPIRY DATE</th>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[100px]">PROVINCIAL LEAGUE</th>
-                    </>
-                  ) : (
-                    <>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[260px]">LGU</th>
-                      <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[240px]">BARANGAY</th>
-                    </>
-                  )}
-                  <th className={`border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 ${isAnc ? 'w-40' : 'w-40'}`}>T-SHIRT</th>
-                  {isAnc && (
-                    <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-20">MEMBER</th>
-                  )}
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-24">NON PORK</th>
-                  <th className="border border-gray-300 p-2 bg-gray-200 text-gray-900 w-32">ACTIONS</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LAST NAME</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FIRST NAME</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">M.I.</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">SUFFIX</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">POSITION</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LGU</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">BARANGAY</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">T-SHIRT</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FOOD PREFERENCE</th>
+                  <th className="border border-gray-300 p-2 bg-gray-200 text-gray-900">ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
@@ -2014,7 +2019,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       </>
                     ) : (
                       <>
-                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[260px]">
+                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[140px]">
                           <input
                             type="text"
                             value={participant.lgu || lgu}
@@ -2024,11 +2029,11 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             aria-label="LGU (from header)"
                           />
                         </td>
-                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[240px]">
+                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[140px]">
                           <select
                             value={participant.barangay}
                             onChange={(e) => updateParticipant(participant.id, 'barangay', e.target.value)}
-                            className="w-full px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            className="w-full min-w-0 px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
                             disabled={!lgu || !isBarangayEnabled(participant)}
                             required={isBarangayEnabled(participant)}
                             title={
@@ -2082,16 +2087,19 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         </div>
                       </td>
                     )}
-                    <td className="border border-gray-300 p-1 bg-blue-50 w-24 text-center">
-                      <label className="inline-flex items-center justify-center select-none">
-                        <input
-                          type="checkbox"
-                          checked={!!participant.nonPork}
-                          onChange={(e) => updateParticipant(participant.id, 'nonPork', e.target.checked)}
-                          className="w-4 h-4 rounded border-gray-300"
-                          aria-label="NON PORK"
-                        />
-                      </label>
+                    <td className="border border-gray-300 p-1 bg-blue-50 min-w-[140px]">
+                      <select
+                        value={participant.foodPreference || ''}
+                        onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
+                        className="w-full px-2 py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
+                        required
+                        aria-label="FOOD PREFERENCE"
+                      >
+                        <option value="">Select...</option>
+                        {FOOD_PREFERENCE_OPTIONS.map(opt => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
                     </td>
                     <td className="border border-gray-300 p-1">
                       <div className="flex gap-1">
@@ -2368,7 +2376,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             {isAnc && (
                               <div><span className="font-semibold text-gray-700">Member:</span> <span className="text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</span></div>
                             )}
-                            <div><span className="font-semibold text-gray-700">NON PORK:</span> <span className="text-gray-900">{(pendingFormData[`NON_PORK|${index}`] || '').toString().trim().toLowerCase() === 'true' ? 'Y' : 'N'}</span></div>
+                            <div><span className="font-semibold text-gray-700">FOOD PREFERENCE:</span> <span className="text-gray-900">{pendingFormData[`FOOD_PREFERENCE|${index}`] || '-'}</span></div>
                           </div>
                         </div>
                       );
@@ -2411,7 +2419,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           {isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">Member</th>
                           )}
-                          <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">NON PORK</th>
+                          <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FOOD PREFERENCE</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -2450,8 +2458,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               {isAnc && (
                                 <td className="border border-gray-300 p-2 text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
                               )}
-                              <td className="border border-gray-300 p-2 text-gray-900 text-center">
-                                {(pendingFormData[`NON_PORK|${index}`] || '').toString().trim().toLowerCase() === 'true' ? 'Y' : 'N'}
+                              <td className="border border-gray-300 p-2 text-gray-900">
+                                {pendingFormData[`FOOD_PREFERENCE|${index}`] || '-'}
                               </td>
                             </tr>
                           );

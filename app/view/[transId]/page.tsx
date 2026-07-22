@@ -38,7 +38,7 @@ interface RegistrationDetail {
   expirydate: string | null;
   provincialleague?: string | null;
   phalgamember?: string | null;
-  non_pork?: boolean | null;
+  food_preference?: string | null;
   email: string;
 }
 
@@ -738,16 +738,7 @@ export default function ViewRegistration() {
                   {isAnc && (
                     <div><span className="font-semibold text-gray-700">Member:</span> <span className="text-gray-900">{(detail.phalgamember || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</span></div>
                   )}
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-gray-700">NON PORK:</span>
-                    {detail.non_pork ? (
-                      <svg className="w-4 h-4 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} aria-label="Yes">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    ) : (
-                      <span className="text-gray-900">—</span>
-                    )}
-                  </div>
+                  <div><span className="font-semibold text-gray-700">FOOD PREFERENCE:</span> <span className="text-gray-900">{detail.food_preference || '—'}</span></div>
                 </div>
               </div>
             ))}
@@ -778,7 +769,7 @@ export default function ViewRegistration() {
                   {isAnc && (
                     <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Member</th>
                   )}
-                  <th className="border border-gray-300 px-3 sm:px-4 py-2 text-center text-xs sm:text-sm font-semibold text-gray-700">NON PORK</th>
+                  <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">FOOD PREFERENCE</th>
                 </tr>
               </thead>
               <tbody>
@@ -807,14 +798,8 @@ export default function ViewRegistration() {
                     {isAnc && (
                       <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{(detail.phalgamember || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
                     )}
-                    <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-center text-gray-700">
-                      {detail.non_pork ? (
-                        <svg className="w-4 h-4 text-green-600 inline-block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} aria-label="Yes">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                        </svg>
-                      ) : (
-                        '—'
-                      )}
+                    <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">
+                      {detail.food_preference || '—'}
                     </td>
                   </tr>
                 ))}

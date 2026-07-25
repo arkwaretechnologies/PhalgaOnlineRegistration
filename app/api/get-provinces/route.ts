@@ -5,6 +5,35 @@ import { getConferenceByDomain, getConferenceByConfcode } from '@/lib/conference
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+function parseExcludePsgcSet(excludePsgcRaw: string | null | undefined): Set<string> {
+  if (!excludePsgcRaw || excludePsgcRaw.trim() === '') return new Set();
+  return new Set(
+    excludePsgcRaw
+      .split(',')
+      .map(p => p.trim())
+      .filter(p => p !== '')
+  );
+}
+
+function isExcludedPsgc(psgc: string | null | undefined, excludeSet: Set<string>): boolean {
+  if (!psgc || excludeSet.size === 0) return false;
+  const code = psgc.toString().trim();
+  if (excludeSet.has(code)) return true;
+
+  // Province-level exclude codes typically end with 00000 (e.g. 0630200000).
+  // Match those against this province's first 5 digits so padding differences still work.
+  // Municipality/city exclude codes (not ending in 00000) must not hide whole provinces.
+  if (code.length >= 5) {
+    const provinceKey = code.substring(0, 5);
+    for (const excluded of Array.from(excludeSet)) {
+      if (excluded.length >= 5 && /0{5}$/.test(excluded) && excluded.substring(0, 5) === provinceKey) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -23,13 +52,7 @@ export async function GET(request: Request) {
       );
     }
 
-    // console.log('=== Fetching Provinces ===');
-    // console.log('Conference:', conference.confcode);
-    // console.log('Conference Name:', conference.name);
-    // console.log('Conference PSGC filter:', conference.psgc || 'none');
-    // console.log('Conference include_psgc filter:', conference.include_psgc || 'none');
-
-    // exclude_psgc applies only to LGU-level codes (MUN, CITY, HUC) in get-lgus — not to provinces
+    const excludePsgcSet = parseExcludePsgcSet(conference.exclude_psgc);
 
     // When include_psgc is set: (1) For psgc 2-digit codes that do NOT exist in include_psgc first 2 digits,
     // show all provinces under that 2-digit. (2) For psgc 2-digit codes that DO exist in include_psgc,
@@ -58,9 +81,15 @@ export async function GET(request: Request) {
           console.error(`Database error fetching provinces for PSGC 2-digit ${d2}:`, error);
           continue;
         }
-if (data) {
-        for (const row of data) {
-            if (row.psgc && row.psgc.startsWith(d2) && row.lguname && !seenProvinces.has(row.lguname)) {
+        if (data) {
+          for (const row of data) {
+            if (
+              row.psgc &&
+              row.psgc.startsWith(d2) &&
+              row.lguname &&
+              !seenProvinces.has(row.lguname) &&
+              !isExcludedPsgc(row.psgc, excludePsgcSet)
+            ) {
               seenProvinces.add(row.lguname);
               allProvinces.push(row.lguname);
             }
@@ -87,7 +116,13 @@ if (data) {
           }
           if (data) {
             for (const row of data) {
-              if (row.psgc && row.psgc.length >= 5 && firstFiveDigitSet.has(row.psgc.substring(0, 5)) && row.lguname) {
+              if (
+                row.psgc &&
+                row.psgc.length >= 5 &&
+                firstFiveDigitSet.has(row.psgc.substring(0, 5)) &&
+                row.lguname &&
+                !isExcludedPsgc(row.psgc, excludePsgcSet)
+              ) {
                 if (!seenProvinces.has(row.lguname)) {
                   seenProvinces.add(row.lguname);
                   allProvinces.push(row.lguname);
@@ -115,11 +150,9 @@ if (data) {
 
     // No include_psgc "exists on psgc", or no include_psgc: use psgc for provinces (or all)
     if (!conference.psgc || conference.psgc.trim() === '') {
-      // console.log('No PSGC filter set - fetching all provinces with geolevel=PROV');
-      // Return all provinces (geolevel = 'PROV')
       const { data: allProvincesData, error: allError } = await supabase
         .from('lgus')
-        .select('lguname')
+        .select('lguname, psgc')
         .eq('geolevel', 'PROV')
         .order('lguname', { ascending: true });
 
@@ -131,23 +164,20 @@ if (data) {
         );
       }
 
-      const provinces = allProvincesData?.map((row) => row.lguname) ?? [];
-      
+      const provinces =
+        allProvincesData
+          ?.filter((row) => row.lguname && !isExcludedPsgc(row.psgc, excludePsgcSet))
+          .map((row) => row.lguname) ?? [];
+
       // Add fixed city class provinces at the top
       const fixedCityClasses = ['HIGHLY URBANIZED CITY'];
 
       // Sort provinces alphabetically
       provinces.sort((a, b) => a.localeCompare(b));
-      
+
       // Combine fixed provinces at the top with fetched provinces
       const finalProvinces = [...fixedCityClasses, ...provinces];
-      
-      // console.log(`Fetched ${provinces.length} provinces (all provinces):`);
-      // console.log(`Fixed city class provinces: ${fixedCityClasses.length}`);
-      // console.log(`Total provinces: ${finalProvinces.length}`);
-      // console.log('Provinces list:', finalProvinces);
-      // console.log('========================');
-      
+
       return NextResponse.json(finalProvinces, {
         headers: {
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -163,10 +193,7 @@ if (data) {
       .map(p => p.trim())
       .filter(p => p !== '');
 
-    // console.log('PSGC Prefixes parsed:', psgcPrefixes);
-
     if (psgcPrefixes.length === 0) {
-      // console.log('No valid PSGC prefixes found - returning empty array');
       return NextResponse.json([], {
         headers: {
           'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -183,7 +210,6 @@ if (data) {
 
     // Query for each PSGC prefix
     for (const prefix of psgcPrefixes) {
-      // console.log(`Querying provinces for PSGC prefix: "${prefix}"`);
       const { data, error } = await supabase
         .from('lgus')
         .select('lguname, psgc')
@@ -196,25 +222,18 @@ if (data) {
         continue; // Skip this prefix if there's an error
       }
 
-      // console.log(`  Found ${data?.length || 0} raw records for prefix "${prefix}"`);
-
-      // if (data && data.length > 0) {
-      //   console.log(`  Raw data for prefix "${prefix}":`, JSON.stringify(data, null, 2));
-      // }
-
       if (data) {
         for (const row of data) {
-          // Check if PSGC starts with the prefix (to handle partial matches correctly); exclude exclude_psgc
-          if (row.psgc && row.psgc.startsWith(prefix) && row.lguname) {
+          if (
+            row.psgc &&
+            row.psgc.startsWith(prefix) &&
+            row.lguname &&
+            !isExcludedPsgc(row.psgc, excludePsgcSet)
+          ) {
             if (!seenProvinces.has(row.lguname)) {
               seenProvinces.add(row.lguname);
               allProvinces.push(row.lguname);
-              // console.log(`  ✓ Added province: "${row.lguname}" (PSGC: ${row.psgc})`);
-            } else {
-              // console.log(`  ⊗ Skipped duplicate province: "${row.lguname}"`);
             }
-          } else {
-            // console.log(`  ⊗ Filtered out: "${row.lguname || 'NO NAME'}" (PSGC: ${row.psgc || 'NO PSGC'}) - doesn't match criteria`);
           }
         }
       }
@@ -228,13 +247,6 @@ if (data) {
 
     // Combine fixed provinces at the top with fetched provinces
     const finalProvinces = [...fixedCityClasses, ...allProvinces];
-
-    // console.log(`=== Final Result ===`);
-    // console.log(`Fixed city class provinces: ${fixedCityClasses.length}`);
-    // console.log(`Regular provinces fetched: ${allProvinces.length}`);
-    // console.log(`Total provinces: ${finalProvinces.length}`);
-    // console.log('Provinces list:', finalProvinces);
-    // console.log('===================');
 
     return NextResponse.json(finalProvinces, {
       headers: {

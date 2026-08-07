@@ -264,7 +264,7 @@ export default function ViewRegistration() {
   }, [header?.confcode]);
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
-  const maxPaymentProofUploads = details.length === 1 ? 2 : details.length;
+  const maxPaymentProofUploads = details.length * 2;
   const uploadsLimitReached = paymentProofs.length >= maxPaymentProofUploads;
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {

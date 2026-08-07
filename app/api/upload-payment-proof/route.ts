@@ -146,8 +146,8 @@ export async function POST(request: Request) {
     }
 
     const participantCountValue = participantCount || 0;
-    // Special rule: if only 1 participant, allow up to 2 payment proof uploads
-    const maxUploads = participantCountValue === 1 ? 2 : participantCountValue;
+    // Allow up to 2 payment proofs per registered participant
+    const maxUploads = participantCountValue * 2;
 
     if (participantCountValue === 0) {
       clearTimeout(timeoutId);

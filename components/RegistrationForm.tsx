@@ -134,7 +134,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
   const [venuesLoading, setVenuesLoading] = useState(true);
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
-  const hasIncludePsgc = ((conference?.include_psgc || '').toString().trim() !== '');
   const ANC_POSITION_CHOICES = [
     'MUNICIPAL ACCOUNTANT',
     'CITY ACCOUNTANT',
@@ -492,15 +491,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       setBarangayOptions([]);
     }
   }, [lgu, selectedLguPsgc, isAnc]);
-
-  // LGU cell always matches header: keep all participant LGUs in sync with header LGU
-  useEffect(() => {
-    // If conference uses include_psgc, do not allow "PROVINCE" LGU mode in header.
-    if (hasIncludePsgc && (lgu || '').toString().trim().toUpperCase() === 'PROVINCE') {
-      setLgu('');
-      setSelectedLguPsgc('');
-    }
-  }, [hasIncludePsgc, lgu]);
 
   useEffect(() => {
     if (lgu) {
@@ -1272,9 +1262,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                     required
                   >
                     <option value="">Select LGU</option>
-                        {!hasIncludePsgc && province.toUpperCase().trim() !== 'HIGHLY URBANIZED CITY' && (
-                          <option value="PROVINCE">PROVINCE</option>
-                        )}
                     {lguOptions.map((l, idx) => <option key={l.psgc || idx} value={l.name}>{l.name}</option>)}
                   </select>
                 </div>
@@ -1400,9 +1387,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         required
                       >
                         <option value="">Select LGU</option>
-                        {!hasIncludePsgc && province.toUpperCase().trim() !== 'HIGHLY URBANIZED CITY' && (
-                          <option value="PROVINCE">PROVINCE</option>
-                        )}
                         {lguOptions.map((l, idx) => <option key={l.psgc || idx} value={l.name}>{l.name}</option>)}
                       </select>
                     </div>
@@ -1623,9 +1607,6 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               disabled={!participant.province}
                             >
                               <option value="">Select LGU</option>
-                              {participant.province && participant.province.toUpperCase() !== 'HIGHLY URBANIZED CITY' && (
-                                <option value="PROVINCE">PROVINCE</option>
-                              )}
                               {getAncLguOptions(participant.province).map((l) => (
                                 <option key={l.psgc} value={l.name.toUpperCase()}>
                                   {l.name}
@@ -1955,11 +1936,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             className="w-full h-8 px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
                           >
                             <option value="">SELECT LGU</option>
-                            {province && province.toUpperCase() !== 'HIGHLY URBANIZED CITY' && (
-                              <option value="PROVINCE">PROVINCE</option>
-                            )}
-                            {lguOptions.map((l) => (
-                              <option key={l.psgc} value={l.name.toUpperCase()}>
+                            {getAncLguOptions(participant.province).map((l, idx) => (
+                              <option key={l.psgc || idx} value={l.name.toUpperCase()}>
                                 {l.name}
                               </option>
                             ))}

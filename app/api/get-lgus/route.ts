@@ -202,25 +202,27 @@ export async function GET(request: Request) {
 
     let filteredLguData = lguData || [];
 
-    // Apply include_psgc filter only when this province's first 2 digits exist in include_psgc first 2 digits.
-    // Provinces whose first 2 digits are NOT in include_psgc get all their LGUs (no filter).
+    // Apply include_psgc only for provinces that have explicit LGU codes listed under the
+    // same 5-digit province prefix. Other provinces show all LGUs (minus exclude_psgc).
     const includePsgcRaw = conference.include_psgc;
-    const provinceFirstTwo = provincePsgc.length >= 2 ? provincePsgc.substring(0, 2) : '';
-    let applyIncludePsgcFilter = false;
-    if (includePsgcRaw && includePsgcRaw.trim() !== '' && provinceFirstTwo !== '') {
-      const firstTwoFromInclude = new Set(
-        includePsgcRaw.split(',').map(p => p.trim()).filter(p => p.length >= 2).map(p => p.substring(0, 2))
+    let provinceIncludeCodes: string[] = [];
+    if (includePsgcRaw && includePsgcRaw.trim() !== '') {
+      const includeCodes = includePsgcRaw
+        .split(',')
+        .map(p => p.trim())
+        .filter(p => p !== '');
+      provinceIncludeCodes = includeCodes.filter(
+        (c) => c.length >= 5 && c.substring(0, 5) === firstFiveDigits
       );
-      applyIncludePsgcFilter = firstTwoFromInclude.has(provinceFirstTwo);
-    }
-
-    if (applyIncludePsgcFilter && includePsgcRaw && includePsgcRaw.trim() !== '') {
-      const allowedPsgcSet = new Set(
-        includePsgcRaw.split(',').map(p => p.trim()).filter(p => p !== '')
-      );
-      filteredLguData = filteredLguData.filter(
-        row => row.psgc && allowedPsgcSet.has(row.psgc) && (row.geolevel === 'MUN' || row.geolevel === 'HUC' || row.geolevel === 'CITY')
-      );
+      if (provinceIncludeCodes.length > 0) {
+        const allowedPsgcSet = new Set(provinceIncludeCodes);
+        filteredLguData = filteredLguData.filter(
+          (row) =>
+            row.psgc &&
+            allowedPsgcSet.has(row.psgc) &&
+            (row.geolevel === 'MUN' || row.geolevel === 'HUC' || row.geolevel === 'CITY')
+        );
+      }
     }
 
     // Exclude only the specific PSGC codes in exclude_psgc (MUN/CITY/HUC level), not whole provinces
@@ -235,13 +237,15 @@ export async function GET(request: Request) {
     }
 
     const data = filteredLguData.map((row) => ({ name: row.lguname, psgc: row.psgc }));
-    
-    // console.log('=== Final LGUs List ===');
-    // console.log('Total LGUs:', data.length);
-    // console.log('LGUs:', data);
-    // console.log('======================');
 
-    return NextResponse.json(data, {
+    // PROVINCE option: allowed except for HUC pseudo-province and provinces restricted by include_psgc
+    const allowProvinceOption =
+      provinceUpper !== 'HIGHLY URBANIZED CITY' && provinceIncludeCodes.length === 0;
+    const finalData = allowProvinceOption
+      ? [{ name: 'PROVINCE', psgc: '' }, ...data]
+      : data;
+
+    return NextResponse.json(finalData, {
       headers: {
         'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         'Pragma': 'no-cache',

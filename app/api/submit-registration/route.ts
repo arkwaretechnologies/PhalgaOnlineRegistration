@@ -71,6 +71,7 @@ export async function POST(request: Request) {
 
     const confcode = conference.confcode;
     const isAnc = (conference as { is_anc?: string | null }).is_anc?.toString().trim().toUpperCase() === 'Y';
+    const haveTshirt = (conference as { have_tshirt?: string | null }).have_tshirt?.toString().trim().toUpperCase() !== 'N';
     const closedConference = (conference as { closed_conference?: string | null }).closed_conference;
     if (closedConference && String(closedConference).toUpperCase().trim() === 'Y') {
       clearTimeout(timeoutId);
@@ -220,6 +221,14 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const tshirtsizeRaw = (formData[`TSHIRTSIZE|${i}`] || '').toString().trim().toUpperCase();
+      if (haveTshirt && !tshirtsizeRaw) {
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: `Participant ${i + 1}: T-Shirt Size is required.` },
+          { status: 400 }
+        );
+      }
       const participantProvince = (formData[`PROVINCE|${i}`] || province).toString().trim().toUpperCase();
       participants.push({
         lastname: (formData[`LASTNAME|${i}`] || '').toString().trim().toUpperCase(),
@@ -230,7 +239,7 @@ export async function POST(request: Request) {
         brgy: (formData[`BRGY|${i}`] || '').toString().trim().toUpperCase(),
         lgu: (formData[`LGU|${i}`] || lgu).toString().trim().toUpperCase(),
         province: participantProvince,
-        tshirtsize: (formData[`TSHIRTSIZE|${i}`] || '').toString().trim().toUpperCase(),
+        tshirtsize: haveTshirt ? tshirtsizeRaw : null,
         contactnum: (formData[`CONTACTNUMBER|${i}`] || '').toString().trim().toUpperCase(),
         prcnum: (formData[`PRCNUM|${i}`] || '').toString().trim().toUpperCase(),
         expirydate,

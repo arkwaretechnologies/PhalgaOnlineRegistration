@@ -15,6 +15,7 @@ export interface ConferenceInfo {
   include_psgc: string | null;
   exclude_psgc: string | null;
   is_anc: string | null;
+  have_tshirt: string | null;
   on_maintenance: string | null;
   notification: string | null;
   linked_conference: string | null;

@@ -85,6 +85,7 @@ export default function ViewRegistration() {
     date_to: string | null;
     venue: string | null;
     is_anc?: string | null;
+    have_tshirt?: string | null;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -264,6 +265,7 @@ export default function ViewRegistration() {
   }, [header?.confcode]);
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
+  const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
   const maxPaymentProofUploads = details.length * 2;
   const uploadsLimitReached = paymentProofs.length >= maxPaymentProofUploads;
 
@@ -734,7 +736,9 @@ export default function ViewRegistration() {
                   {!isAnc && (
                     <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{detail.brgy || '-'}</span></div>
                   )}
+                  {haveTshirt && (
                   <div><span className="font-semibold text-gray-700">T-Shirt Size:</span> <span className="text-gray-900">{detail.tshirtsize || '-'}</span></div>
+                  )}
                   {isAnc && (
                     <div><span className="font-semibold text-gray-700">Member:</span> <span className="text-gray-900">{(detail.phalgamember || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</span></div>
                   )}
@@ -765,7 +769,9 @@ export default function ViewRegistration() {
                   {!isAnc && (
                     <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Barangay</th>
                   )}
+                  {haveTshirt && (
                   <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">T-Shirt Size</th>
+                  )}
                   {isAnc && (
                     <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Member</th>
                   )}
@@ -794,7 +800,9 @@ export default function ViewRegistration() {
                     {!isAnc && (
                       <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.brgy || '-'}</td>
                     )}
+                    {haveTshirt && (
                     <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.tshirtsize || '-'}</td>
+                    )}
                     {isAnc && (
                       <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{(detail.phalgamember || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
                     )}

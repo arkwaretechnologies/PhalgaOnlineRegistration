@@ -126,6 +126,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     venue: string | null;
     psgc: string | null;
     is_anc?: string | null;
+    have_tshirt?: string | null;
     include_psgc?: string | null;
   } | null>(null);
   const [provinces, setProvinces] = useState<string[]>([]); // Start with empty array - only show fetched provinces
@@ -134,6 +135,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
   const [venuesLoading, setVenuesLoading] = useState(true);
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
+  const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
   const ANC_POSITION_CHOICES = [
     'MUNICIPAL ACCOUNTANT',
     'CITY ACCOUNTANT',
@@ -825,7 +827,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
         setShowErrorModal(true);
         return;
       }
-      if (!p.tshirt || p.tshirt.trim() === '') {
+      if (haveTshirt && (!p.tshirt || p.tshirt.trim() === '')) {
         setErrorModalMessage(`Participant ${i + 1}: T-Shirt Size is required.`);
         setShowErrorModal(true);
         return;
@@ -1464,9 +1466,11 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             </tbody>
           </table>
 
-          <p className="mb-4 text-xs sm:text-sm text-gray-600">
-            <strong>NOTE:</strong> T-shirt size is limited to XS,S, M, L, XL, XXL
-          </p>
+          {haveTshirt && (
+            <p className="mb-4 text-xs sm:text-sm text-gray-600">
+              <strong>NOTE:</strong> T-shirt size is limited to XS,S, M, L, XL, XXL
+            </p>
+          )}
 
           {/* Participants Section - Card Layout (mobile always, desktop when ANC) */}
           <div className={`${isAnc ? 'block' : 'block md:hidden'} mb-6`}>
@@ -1688,7 +1692,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             )}
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={haveTshirt ? 'grid grid-cols-2 gap-2' : ''}>
                           <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">Provincial League *</label>
                             <select
@@ -1706,6 +1710,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               ))}
                             </select>
                           </div>
+                          {haveTshirt && (
                           <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">T-Shirt Size *</label>
                             <select
@@ -1720,6 +1725,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               ))}
                             </select>
                           </div>
+                          )}
                         </div>
                         <div className="flex flex-wrap gap-4">
                           <label className="flex items-center gap-2 select-none">
@@ -1788,6 +1794,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             </select>
                           </div>
                         </div>
+                        {haveTshirt && (
                         <div>
                           <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">T-Shirt Size *</label>
                           <select
@@ -1802,6 +1809,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             ))}
                           </select>
                         </div>
+                        )}
                         <div>
                           <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">FOOD PREFERENCE *</label>
                           <select
@@ -1843,7 +1851,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                 <col style={{ width: '12%' }} />
                 <col style={{ width: '10%' }} />
                 <col style={{ width: '10%' }} />
-                <col style={{ width: '7%' }} />
+                {haveTshirt && <col style={{ width: '7%' }} />}
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '8%' }} />
               </colgroup>
@@ -1856,7 +1864,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">POSITION</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LGU</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">BARANGAY</th>
+                  {haveTshirt && (
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">T-SHIRT</th>
+                  )}
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FOOD PREFERENCE</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 text-gray-900">ACTIONS</th>
                 </tr>
@@ -2028,6 +2038,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         </td>
                       </>
                     )}
+                    {haveTshirt && (
                     <td className={`border border-gray-300 p-1 bg-blue-50 ${isAnc ? 'w-40' : 'w-40'}`}>
                       <select
                         value={participant.tshirt}
@@ -2041,6 +2052,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         ))}
                       </select>
                     </td>
+                    )}
                     {isAnc && (
                       <td className="border border-gray-300 p-1 bg-blue-50 w-32 text-center">
                         <div className="flex flex-col items-center gap-1 text-[11px] leading-tight">
@@ -2350,7 +2362,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             {!isAnc && (
                               <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{pendingFormData[`BRGY|${index}`] || '-'}</span></div>
                             )}
+                            {haveTshirt && (
                             <div><span className="font-semibold text-gray-700">T-Shirt:</span> <span className="text-gray-900">{pendingFormData[`TSHIRTSIZE|${index}`] || '-'}</span></div>
+                            )}
                             {isAnc && (
                               <div><span className="font-semibold text-gray-700">Member:</span> <span className="text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</span></div>
                             )}
@@ -2388,10 +2402,10 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           {!isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[240px]">Barangay</th>
                           )}
-                          {!isAnc && (
+                          {haveTshirt && !isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-48">T-Shirt</th>
                           )}
-                          {isAnc && (
+                          {haveTshirt && isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-64">T-Shirt</th>
                           )}
                           {isAnc && (
@@ -2432,7 +2446,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               {!isAnc && (
                                 <td className="border border-gray-300 p-2 text-gray-900 min-w-[240px]">{pendingFormData[`BRGY|${index}`] || '-'}</td>
                               )}
+                              {haveTshirt && (
                               <td className={`border border-gray-300 p-2 text-gray-900 ${isAnc ? 'w-64' : 'w-48'}`}>{pendingFormData[`TSHIRTSIZE|${index}`] || '-'}</td>
+                              )}
                               {isAnc && (
                                 <td className="border border-gray-300 p-2 text-gray-900">{(pendingFormData[`MEMBER|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
                               )}

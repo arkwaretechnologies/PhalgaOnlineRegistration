@@ -86,6 +86,7 @@ export default function ViewRegistration() {
     venue: string | null;
     is_anc?: string | null;
     have_tshirt?: string | null;
+    payment_close?: string | null;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -266,12 +267,20 @@ export default function ViewRegistration() {
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
+  const paymentClosed = (conference?.payment_close || '').toString().trim().toUpperCase() === 'Y';
+  const PAYMENT_CLOSED_MESSAGE = 'Payment submission is now closed. Upload of proof of payment is no longer accepted.';
   const maxPaymentProofUploads = details.length * 2;
   const uploadsLimitReached = paymentProofs.length >= maxPaymentProofUploads;
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+
+    if (paymentClosed) {
+      toast.error(PAYMENT_CLOSED_MESSAGE);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
 
     if (uploadsLimitReached) {
       toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
@@ -339,6 +348,13 @@ export default function ViewRegistration() {
 
   const handleDeletePaymentProof = async (proof: { regid: string; confcode: string; linenum: number }) => {
     if (!proof || !transId || isDeleting) return;
+
+    if (paymentClosed) {
+      toast.error(PAYMENT_CLOSED_MESSAGE);
+      setShowDeleteConfirm(false);
+      setDeletingProof(null);
+      return;
+    }
 
     setIsDeleting(true);
     
@@ -597,6 +613,11 @@ export default function ViewRegistration() {
                     Proof of Payment ({paymentProofs.length} {paymentProofs.length === 1 ? 'file' : 'files'})
                   </span>
                 </div>
+                {paymentClosed && (
+                  <p className="text-xs sm:text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+                    {PAYMENT_CLOSED_MESSAGE}
+                  </p>
+                )}
                 {paymentProofs.length > 0 ? (
                   <div className="space-y-2 mb-3">
                     {paymentProofs.map((proof, index) => {
@@ -647,7 +668,7 @@ export default function ViewRegistration() {
                                 setDeletingProof({ regid: proof.regid, confcode: proof.confcode, linenum: proof.linenum });
                                 setShowDeleteConfirm(true);
                               }}
-                              disabled={isDeleting}
+                              disabled={isDeleting || paymentClosed}
                               className="text-red-600 hover:text-red-700 disabled:text-gray-400 disabled:cursor-not-allowed text-xs sm:text-sm font-medium px-2 sm:px-3 py-1.5 sm:py-2 rounded hover:bg-red-50 transition-colors touch-target"
                             >
                               Delete
@@ -658,9 +679,11 @@ export default function ViewRegistration() {
                     })}
                   </div>
                 ) : (
+                  !paymentClosed && (
                   <p className="text-xs sm:text-sm text-gray-600 mb-3">
                     Upload a scanned copy or photo of your validated bank deposit slip
                   </p>
+                  )
                 )}
               </div>
               <div className="w-full sm:w-auto">
@@ -670,12 +693,12 @@ export default function ViewRegistration() {
                   onChange={handleFileUpload}
                   accept="image/*,.pdf"
                   className="hidden"
-                  disabled={uploading || isRejectedOrUnsuccessful}
+                  disabled={uploading || isRejectedOrUnsuccessful || paymentClosed}
                 />
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading || isRejectedOrUnsuccessful || uploadsLimitReached}
+                  disabled={uploading || isRejectedOrUnsuccessful || uploadsLimitReached || paymentClosed}
                   className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-semibold py-3 sm:py-2 px-4 rounded-lg transition-colors text-sm sm:text-base flex items-center justify-center gap-2 touch-target"
                 >
                   {uploading ? (

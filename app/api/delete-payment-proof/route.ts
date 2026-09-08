@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/db';
+import { getConferenceByConfcode } from '@/lib/conference';
 import { createTimeout, withTimeout } from '@/lib/security';
 
 // Disable caching for this route
@@ -56,6 +57,15 @@ export async function DELETE(request: Request) {
       return NextResponse.json(
         { error: 'Invalid line number' },
         { status: 400 }
+      );
+    }
+
+    const conference = await getConferenceByConfcode(confcodeString);
+    if ((conference?.payment_close || '').toString().trim().toUpperCase() === 'Y') {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Payment submission is now closed. Upload of proof of payment is no longer accepted.' },
+        { status: 403 }
       );
     }
 

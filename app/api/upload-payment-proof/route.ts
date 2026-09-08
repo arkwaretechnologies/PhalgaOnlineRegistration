@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/db';
 // @ts-ignore - sharp has built-in types but TypeScript may not recognize them in some environments
 import sharp from 'sharp';
+import { getConferenceByConfcode } from '@/lib/conference';
 import {
   validateRequestSize,
   validateContentType,
@@ -122,6 +123,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'Registration header is missing conference code. Cannot determine line number for payment proof.' },
         { status: 400 }
+      );
+    }
+
+    const conference = await getConferenceByConfcode(headerData.confcode);
+    if ((conference?.payment_close || '').toString().trim().toUpperCase() === 'Y') {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Payment submission is now closed. Upload of proof of payment is no longer accepted.' },
+        { status: 403 }
       );
     }
 

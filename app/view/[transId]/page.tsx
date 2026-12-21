@@ -47,6 +47,21 @@ interface PaymentProof {
   confcode: string; // NOT NULL - part of composite primary key
   linenum: number; // NOT NULL - part of composite primary key
   payment_proof_url: string;
+  reference_no?: string | null;
+  deposit_datetime?: string | null;
+}
+
+function formatDepositDateTime(value?: string | null): string {
+  if (!value) return '';
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!match) return value;
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const monthIdx = parseInt(match[2], 10) - 1;
+  const hour24 = parseInt(match[4], 10);
+  const minute = match[5];
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${monthNames[monthIdx] ?? match[2]} ${parseInt(match[3], 10)}, ${match[1]}, ${hour12}:${minute} ${period}`;
 }
 
 interface Bank {
@@ -70,6 +85,8 @@ export default function ViewRegistration() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [referenceNo, setReferenceNo] = useState('');
+  const [depositDateTime, setDepositDateTime] = useState('');
   const [paymentProofs, setPaymentProofs] = useState<PaymentProof[]>([]);
   const [currentViewingProof, setCurrentViewingProof] = useState<string | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -272,6 +289,35 @@ export default function ViewRegistration() {
   const maxPaymentProofUploads = details.length * 2;
   const uploadsLimitReached = paymentProofs.length >= maxPaymentProofUploads;
 
+  const validateDepositFields = (): boolean => {
+    if (!referenceNo.trim()) {
+      toast.error('Reference No. is required.');
+      return false;
+    }
+    if (referenceNo.trim().length > 100) {
+      toast.error('Reference No. must be 100 characters or less.');
+      return false;
+    }
+    if (!depositDateTime.trim()) {
+      toast.error('Deposit Date and Time is required.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleAddPaymentProofClick = () => {
+    if (paymentClosed) {
+      toast.error(PAYMENT_CLOSED_MESSAGE);
+      return;
+    }
+    if (uploadsLimitReached) {
+      toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
+      return;
+    }
+    if (!validateDepositFields()) return;
+    fileInputRef.current?.click();
+  };
+
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -284,6 +330,11 @@ export default function ViewRegistration() {
 
     if (uploadsLimitReached) {
       toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (!validateDepositFields()) {
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
@@ -308,6 +359,8 @@ export default function ViewRegistration() {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('transId', transId);
+      formData.append('referenceNo', referenceNo.trim());
+      formData.append('depositDateTime', depositDateTime.trim());
 
       const response = await fetch('/api/upload-payment-proof', {
         method: 'POST',
@@ -331,6 +384,8 @@ export default function ViewRegistration() {
         if (refreshResponse.ok && refreshData.paymentProofs) {
           setPaymentProofs(refreshData.paymentProofs || []);
         }
+        setReferenceNo('');
+        setDepositDateTime('');
       } else {
         toast.error(data.error || 'Failed to upload file. Please try again.');
       }
@@ -442,6 +497,7 @@ export default function ViewRegistration() {
 
   const headerStatus = (header.status || (header as any).STATUS || 'PENDING').toString().toUpperCase().trim();
   const isRejectedOrUnsuccessful = headerStatus === 'REJECTED';
+  const canUploadPaymentProof = !paymentClosed && !uploadsLimitReached && !isRejectedOrUnsuccessful;
 
   return (
     <div className="min-h-screen bg-gray-50 py-4 sm:py-6 md:py-8 px-3 sm:px-4">
@@ -645,6 +701,12 @@ export default function ViewRegistration() {
                             <div className="flex-1 min-w-0">
                               <p className="text-xs sm:text-sm font-medium text-gray-800 truncate">{fileName}</p>
                               <p className="text-xs text-gray-500">{isImage ? 'Image' : 'PDF'}</p>
+                              {proof.reference_no && (
+                                <p className="text-xs text-gray-600 mt-0.5">Reference No.: {proof.reference_no}</p>
+                              )}
+                              {proof.deposit_datetime && (
+                                <p className="text-xs text-gray-600">Deposit Date and Time: {formatDepositDateTime(proof.deposit_datetime)}</p>
+                              )}
                             </div>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
@@ -686,6 +748,38 @@ export default function ViewRegistration() {
                   )
                 )}
               </div>
+              {canUploadPaymentProof && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="deposit-reference-no" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
+                      Reference No. <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="deposit-reference-no"
+                      type="text"
+                      value={referenceNo}
+                      onChange={(e) => setReferenceNo(e.target.value)}
+                      maxLength={100}
+                      disabled={uploading}
+                      placeholder="Enter deposit slip reference no."
+                      className="w-full h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="deposit-datetime" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
+                      Deposit Date and Time <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="deposit-datetime"
+                      type="datetime-local"
+                      value={depositDateTime}
+                      onChange={(e) => setDepositDateTime(e.target.value)}
+                      disabled={uploading}
+                      className="w-full h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    />
+                  </div>
+                </div>
+              )}
               <div className="w-full sm:w-auto">
                 <input
                   type="file"
@@ -697,7 +791,7 @@ export default function ViewRegistration() {
                 />
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={handleAddPaymentProofClick}
                   disabled={uploading || isRejectedOrUnsuccessful || uploadsLimitReached || paymentClosed}
                   className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-semibold py-3 sm:py-2 px-4 rounded-lg transition-colors text-sm sm:text-base flex items-center justify-center gap-2 touch-target"
                 >

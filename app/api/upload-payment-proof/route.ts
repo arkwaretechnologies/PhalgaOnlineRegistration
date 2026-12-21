@@ -46,6 +46,8 @@ export async function POST(request: Request) {
     const transIdValue = formData.get('transId');
     const regIdValue = formData.get('regId');
     const linenumValue = formData.get('linenum');
+    const referenceNoValue = formData.get('referenceNo');
+    const depositDateTimeValue = formData.get('depositDateTime');
     // Support both 'transId' and 'regId' for backward compatibility
     const regId = (typeof transIdValue === 'string' ? transIdValue : null) || 
                   (typeof regIdValue === 'string' ? regIdValue : null);
@@ -68,6 +70,60 @@ export async function POST(request: Request) {
       clearTimeout(timeoutId);
       return NextResponse.json(
         { error: 'Registration ID is required' },
+        { status: 400 }
+      );
+    }
+
+    const referenceNo = typeof referenceNoValue === 'string' ? referenceNoValue.trim() : '';
+    if (!referenceNo) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Reference No. is required' },
+        { status: 400 }
+      );
+    }
+    if (referenceNo.length > 100) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Reference No. must be 100 characters or less' },
+        { status: 400 }
+      );
+    }
+
+    const depositDateTimeRaw = typeof depositDateTimeValue === 'string' ? depositDateTimeValue.trim() : '';
+    if (!depositDateTimeRaw) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Deposit Date and Time is required' },
+        { status: 400 }
+      );
+    }
+    const depositDateTimeMatch = depositDateTimeRaw.match(
+      /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2}))?$/
+    );
+    if (!depositDateTimeMatch) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Deposit Date and Time is invalid' },
+        { status: 400 }
+      );
+    }
+    const depositDateTime = `${depositDateTimeMatch[1]} ${depositDateTimeMatch[2]}:${depositDateTimeMatch[3] || '00'}`;
+    const [depositYear, depositMonth, depositDay] = depositDateTimeMatch[1].split('-').map((part) => parseInt(part, 10));
+    const [depositHour, depositMinute] = depositDateTimeMatch[2].split(':').map((part) => parseInt(part, 10));
+    const depositSecond = parseInt(depositDateTimeMatch[3] || '00', 10);
+    const depositDateCheck = new Date(depositYear, depositMonth - 1, depositDay, depositHour, depositMinute, depositSecond);
+    if (
+      depositDateCheck.getFullYear() !== depositYear ||
+      depositDateCheck.getMonth() !== depositMonth - 1 ||
+      depositDateCheck.getDate() !== depositDay ||
+      depositDateCheck.getHours() !== depositHour ||
+      depositDateCheck.getMinutes() !== depositMinute ||
+      depositDateCheck.getSeconds() !== depositSecond
+    ) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Deposit Date and Time is invalid' },
         { status: 400 }
       );
     }
@@ -411,7 +467,9 @@ export async function POST(request: Request) {
           regid: regIdString,
           confcode: headerData.confcode, // NOT NULL - part of composite primary key
           payment_proof_url: fileUrl,
-          linenum: linenum // NOT NULL - part of composite primary key
+          linenum: linenum, // NOT NULL - part of composite primary key
+          reference_no: referenceNo,
+          deposit_datetime: depositDateTime
         }),
       timeoutPromise
     ) as { error: any };

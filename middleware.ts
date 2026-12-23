@@ -59,6 +59,7 @@ function getRateLimitConfig(path: string): RateLimitConfig {
   if (
     path.includes('/submit-registration') ||
     path.includes('/upload-payment-proof') ||
+    path.includes('/update-payment-proof') ||
     path.includes('/delete-payment-proof')
   ) {
     return RATE_LIMITS.critical;

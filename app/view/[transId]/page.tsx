@@ -51,17 +51,19 @@ interface PaymentProof {
   deposit_datetime?: string | null;
 }
 
-function formatDepositDateTime(value?: string | null): string {
+function formatDepositDate(value?: string | null): string {
   if (!value) return '';
-  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return value;
   const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const monthIdx = parseInt(match[2], 10) - 1;
-  const hour24 = parseInt(match[4], 10);
-  const minute = match[5];
-  const period = hour24 >= 12 ? 'PM' : 'AM';
-  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
-  return `${monthNames[monthIdx] ?? match[2]} ${parseInt(match[3], 10)}, ${match[1]}, ${hour12}:${minute} ${period}`;
+  return `${monthNames[monthIdx] ?? match[2]} ${parseInt(match[3], 10)}, ${match[1]}`;
+}
+
+function toDateInputValue(value?: string | null): string {
+  if (!value) return '';
+  const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
 }
 
 interface Bank {
@@ -86,7 +88,11 @@ export default function ViewRegistration() {
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [referenceNo, setReferenceNo] = useState('');
-  const [depositDateTime, setDepositDateTime] = useState('');
+  const [depositDate, setDepositDate] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [showDepositModal, setShowDepositModal] = useState(false);
+  const [editingProof, setEditingProof] = useState<PaymentProof | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [paymentProofs, setPaymentProofs] = useState<PaymentProof[]>([]);
   const [currentViewingProof, setCurrentViewingProof] = useState<string | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
@@ -286,7 +292,7 @@ export default function ViewRegistration() {
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
   const paymentClosed = (conference?.payment_close || '').toString().trim().toUpperCase() === 'Y';
   const PAYMENT_CLOSED_MESSAGE = 'Payment submission is now closed. Upload of proof of payment is no longer accepted.';
-  const maxPaymentProofUploads = details.length * 2;
+  const maxPaymentProofUploads = details.length;
   const uploadsLimitReached = paymentProofs.length >= maxPaymentProofUploads;
 
   const validateDepositFields = (): boolean => {
@@ -298,14 +304,31 @@ export default function ViewRegistration() {
       toast.error('Reference No. must be 100 characters or less.');
       return false;
     }
-    if (!depositDateTime.trim()) {
-      toast.error('Deposit Date and Time is required.');
+    if (!depositDate.trim()) {
+      toast.error('Deposit Date is required.');
       return false;
     }
     return true;
   };
 
-  const handleAddPaymentProofClick = () => {
+  const resetDepositForm = () => {
+    setReferenceNo('');
+    setDepositDate('');
+    setSelectedFile(null);
+    setEditingProof(null);
+    setIsDraggingFile(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const closeDepositModal = () => {
+    if (uploading) return;
+    setShowDepositModal(false);
+    resetDepositForm();
+  };
+
+  const openDepositModal = () => {
     if (paymentClosed) {
       toast.error(PAYMENT_CLOSED_MESSAGE);
       return;
@@ -314,12 +337,36 @@ export default function ViewRegistration() {
       toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
       return;
     }
-    if (!validateDepositFields()) return;
-    fileInputRef.current?.click();
+    resetDepositForm();
+    setShowDepositModal(true);
   };
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const openEditDepositModal = (proof: PaymentProof) => {
+    if (paymentClosed) {
+      toast.error(PAYMENT_CLOSED_MESSAGE);
+      return;
+    }
+    setEditingProof(proof);
+    setReferenceNo(proof.reference_no || '');
+    setDepositDate(toDateInputValue(proof.deposit_datetime));
+    setSelectedFile(null);
+    setIsDraggingFile(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    setShowDepositModal(true);
+  };
+
+  const viewPaymentProof = (url?: string | null) => {
+    if (!url || url.includes('undefined')) {
+      toast.error('Invalid file URL. Please re-upload the file.');
+      return;
+    }
+    setCurrentViewingProof(url);
+    setShowPaymentModal(true);
+  };
+
+  const applySelectedFile = (file: File | undefined) => {
     if (!file) return;
 
     if (paymentClosed) {
@@ -328,28 +375,60 @@ export default function ViewRegistration() {
       return;
     }
 
-    if (uploadsLimitReached) {
+    if (!editingProof && uploadsLimitReached) {
       toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    if (!validateDepositFields()) {
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'application/pdf'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Please upload an image (JPEG, PNG, GIF) or PDF file.');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    // Validate file type (images and PDFs)
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'application/pdf'];
-    if (!allowedTypes.includes(file.type)) {
-      toast.error('Please upload an image (JPEG, PNG, GIF) or PDF file.');
-      return;
-    }
-
-    // Validate file size (max 10MB)
     const maxSize = 10 * 1024 * 1024; // 10MB
     if (file.size > maxSize) {
       toast.error('File size must be less than 10MB.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setSelectedFile(file);
+  };
+
+  const handleAttachFileClick = () => {
+    if (uploading) return;
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    applySelectedFile(event.target.files?.[0]);
+  };
+
+  const handleFileDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDraggingFile(false);
+    if (uploading) return;
+    applySelectedFile(event.dataTransfer.files?.[0]);
+  };
+
+  const handleSavePaymentProof = async () => {
+    if (paymentClosed) {
+      toast.error(PAYMENT_CLOSED_MESSAGE);
+      return;
+    }
+
+    if (!editingProof && uploadsLimitReached) {
+      toast.error(`Maximum upload limit reached. This registration allows ${maxPaymentProofUploads} payment proof(s).`);
+      return;
+    }
+
+    if (!validateDepositFields()) return;
+
+    if (!editingProof && !selectedFile) {
+      toast.error('Please attach a deposit slip file.');
       return;
     }
 
@@ -357,12 +436,18 @@ export default function ViewRegistration() {
 
     try {
       const formData = new FormData();
-      formData.append('file', file);
+      if (selectedFile) {
+        formData.append('file', selectedFile);
+      }
       formData.append('transId', transId);
       formData.append('referenceNo', referenceNo.trim());
-      formData.append('depositDateTime', depositDateTime.trim());
+      formData.append('depositDate', depositDate.trim());
+      if (editingProof) {
+        formData.append('confcode', editingProof.confcode);
+        formData.append('linenum', String(editingProof.linenum));
+      }
 
-      const response = await fetch('/api/upload-payment-proof', {
+      const response = await fetch(editingProof ? '/api/update-payment-proof' : '/api/upload-payment-proof', {
         method: 'POST',
         body: formData,
       });
@@ -370,8 +455,9 @@ export default function ViewRegistration() {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        toast.success('Proof of payment successfully uploaded. Registration will be on review.');
-        // Refresh payment proofs list
+        toast.success(editingProof
+          ? 'Deposit details updated successfully.'
+          : 'Proof of payment successfully uploaded. Registration will be on review.');
         const timestamp = new Date().getTime();
         const refreshResponse = await fetch(
           `/api/get-payment-proofs?transId=${encodeURIComponent(transId)}&_t=${timestamp}`,
@@ -384,20 +470,16 @@ export default function ViewRegistration() {
         if (refreshResponse.ok && refreshData.paymentProofs) {
           setPaymentProofs(refreshData.paymentProofs || []);
         }
-        setReferenceNo('');
-        setDepositDateTime('');
+        setShowDepositModal(false);
+        resetDepositForm();
       } else {
-        toast.error(data.error || 'Failed to upload file. Please try again.');
+        toast.error(data.error || (editingProof ? 'Failed to update deposit. Please try again.' : 'Failed to upload file. Please try again.'));
       }
     } catch (error) {
       console.error('Upload error:', error);
-      toast.error('An error occurred while uploading. Please try again.');
+      toast.error(editingProof ? 'An error occurred while updating. Please try again.' : 'An error occurred while uploading. Please try again.');
     } finally {
       setUploading(false);
-      // Reset file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
     }
   };
 
@@ -674,6 +756,11 @@ export default function ViewRegistration() {
                     {PAYMENT_CLOSED_MESSAGE}
                   </p>
                 )}
+                {uploadsLimitReached && !paymentClosed && paymentProofs.length > 0 && (
+                  <p className="text-xs sm:text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mb-3">
+                    Maximum upload limit reached. This registration allows {maxPaymentProofUploads} payment proof{maxPaymentProofUploads === 1 ? '' : 's'}, one for each participant.
+                  </p>
+                )}
                 {paymentProofs.length > 0 ? (
                   <div className="space-y-2 mb-3">
                     {paymentProofs.map((proof, index) => {
@@ -683,7 +770,7 @@ export default function ViewRegistration() {
                       
                       const proofKey = `${proof.regid}-${proof.confcode}-${proof.linenum}`;
                       return (
-                        <div key={proofKey} className="border border-gray-300 rounded-lg p-3 bg-gray-50 flex items-center justify-between gap-2 sm:gap-4">
+                        <div key={proofKey} className="border border-gray-300 rounded-lg p-3 bg-gray-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
                           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
                             {isImage ? (
                               <div className="flex-shrink-0 w-10 h-10 sm:w-12 sm:h-12 bg-blue-100 rounded flex items-center justify-center">
@@ -705,24 +792,25 @@ export default function ViewRegistration() {
                                 <p className="text-xs text-gray-600 mt-0.5">Reference No.: {proof.reference_no}</p>
                               )}
                               {proof.deposit_datetime && (
-                                <p className="text-xs text-gray-600">Deposit Date and Time: {formatDepositDateTime(proof.deposit_datetime)}</p>
+                                <p className="text-xs text-gray-600">Deposit Date: {formatDepositDate(proof.deposit_datetime)}</p>
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-2 flex-shrink-0">
+                          <div className="flex items-center justify-end gap-1 sm:gap-2 flex-shrink-0">
                             <button
                               type="button"
-                              onClick={() => {
-                                if (!proof.payment_proof_url || proof.payment_proof_url.includes('undefined')) {
-                                  toast.error('Invalid file URL. Please re-upload the file.');
-                                } else {
-                                  setCurrentViewingProof(proof.payment_proof_url);
-                                  setShowPaymentModal(true);
-                                }
-                              }}
+                              onClick={() => viewPaymentProof(proof.payment_proof_url)}
                               className="text-blue-600 hover:text-blue-700 text-xs sm:text-sm font-medium px-2 sm:px-3 py-1.5 sm:py-2 rounded hover:bg-blue-50 transition-colors touch-target"
                             >
                               View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditDepositModal(proof)}
+                              disabled={uploading || paymentClosed}
+                              className="text-gray-700 hover:text-gray-900 disabled:text-gray-400 disabled:cursor-not-allowed text-xs sm:text-sm font-medium px-2 sm:px-3 py-1.5 sm:py-2 rounded hover:bg-gray-100 transition-colors touch-target"
+                            >
+                              Edit
                             </button>
                             <button
                               type="button"
@@ -749,67 +837,18 @@ export default function ViewRegistration() {
                 )}
               </div>
               {canUploadPaymentProof && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="deposit-reference-no" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                      Reference No. <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="deposit-reference-no"
-                      type="text"
-                      value={referenceNo}
-                      onChange={(e) => setReferenceNo(e.target.value)}
-                      maxLength={100}
-                      disabled={uploading}
-                      placeholder="Enter deposit slip reference no."
-                      className="w-full h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="deposit-datetime" className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                      Deposit Date and Time <span className="text-red-600">*</span>
-                    </label>
-                    <input
-                      id="deposit-datetime"
-                      type="datetime-local"
-                      value={depositDateTime}
-                      onChange={(e) => setDepositDateTime(e.target.value)}
-                      disabled={uploading}
-                      className="w-full h-10 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
-                    />
-                  </div>
-                </div>
-              )}
-              <div className="w-full sm:w-auto">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/*,.pdf"
-                  className="hidden"
-                  disabled={uploading || isRejectedOrUnsuccessful || paymentClosed}
-                />
                 <button
                   type="button"
-                  onClick={handleAddPaymentProofClick}
+                  onClick={openDepositModal}
                   disabled={uploading || isRejectedOrUnsuccessful || uploadsLimitReached || paymentClosed}
                   className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-semibold py-3 sm:py-2 px-4 rounded-lg transition-colors text-sm sm:text-base flex items-center justify-center gap-2 touch-target"
                 >
-                  {uploading ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                      </svg>
-                      Add Payment Proof
-                    </>
-                  )}
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  </svg>
+                  Add Payment Proof
                 </button>
-              </div>
+              )}
             </div>
           </div>
 
@@ -1026,10 +1065,159 @@ export default function ViewRegistration() {
         </div>
       </div>
 
+      {/* Deposit Details Modal */}
+      {showDepositModal && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+          onClick={closeDepositModal}
+        >
+          <div
+            className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 px-5 sm:px-6 py-4 border-b border-gray-200 flex-shrink-0">
+              <svg className="w-5 h-5 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v14l-3-2-3 2-3-2-3 2V6a2 2 0 012-2z" />
+              </svg>
+              <h3 className="text-lg font-semibold text-gray-900">
+                {editingProof ? 'Edit Deposit Details' : 'Deposit Details'}
+              </h3>
+            </div>
+
+            <div className="px-5 sm:px-6 py-5 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="deposit-reference-no" className="block text-sm font-medium text-gray-800 mb-1.5">
+                    Reference No. <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="deposit-reference-no"
+                    type="text"
+                    value={referenceNo}
+                    onChange={(e) => setReferenceNo(e.target.value)}
+                    maxLength={100}
+                    disabled={uploading}
+                    placeholder="Enter reference number"
+                    className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="deposit-date" className="block text-sm font-medium text-gray-800 mb-1.5">
+                    Deposit Date <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="deposit-date"
+                    type="date"
+                    value={depositDate}
+                    onChange={(e) => setDepositDate(e.target.value)}
+                    disabled={uploading}
+                    className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-3 mb-1.5">
+                  <label className="block text-sm font-medium text-gray-800">
+                    Deposit Slip {!editingProof && <span className="text-red-600">*</span>}
+                  </label>
+                  {editingProof?.payment_proof_url && (
+                    <button
+                      type="button"
+                      onClick={() => viewPaymentProof(editingProof.payment_proof_url)}
+                      className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                    >
+                      View uploaded file
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileSelect}
+                  accept="image/*,.pdf"
+                  className="hidden"
+                  disabled={uploading}
+                />
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleAttachFileClick}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleAttachFileClick();
+                    }
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!uploading) setIsDraggingFile(true);
+                  }}
+                  onDragLeave={() => setIsDraggingFile(false)}
+                  onDrop={handleFileDrop}
+                  className={`border-2 border-dashed rounded-xl px-4 py-8 text-center cursor-pointer transition-colors ${
+                    isDraggingFile ? 'border-blue-500 bg-blue-50' : 'border-gray-300 bg-gray-50 hover:border-blue-400'
+                  } ${uploading ? 'opacity-60 cursor-not-allowed' : ''}`}
+                >
+                  <svg className="w-8 h-8 mx-auto text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                  <p className="text-sm font-semibold text-gray-800">
+                    {selectedFile
+                      ? selectedFile.name
+                      : editingProof
+                        ? 'Choose a file to replace the current slip'
+                        : 'Choose a file to upload'}
+                  </p>
+                  <p className="text-sm text-gray-500 mt-1">
+                    {selectedFile
+                      ? 'Click to change the attached deposit slip'
+                      : editingProof
+                        ? 'Leave blank to keep the uploaded file'
+                        : 'Attach your deposit slip'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 px-5 sm:px-6 py-4 border-t border-gray-200 flex-shrink-0">
+              <button
+                type="button"
+                onClick={closeDepositModal}
+                disabled={uploading}
+                className="px-4 py-2.5 rounded-lg bg-gray-100 hover:bg-gray-200 disabled:opacity-60 text-gray-800 font-medium text-sm sm:text-base touch-target"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePaymentProof}
+                disabled={uploading}
+                className="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold text-sm sm:text-base inline-flex items-center gap-2 touch-target"
+              >
+                {uploading ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    Saving...
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                    </svg>
+                    {editingProof ? 'Update Deposit' : 'Save Deposit'}
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Payment Proof Modal */}
       {showPaymentModal && currentViewingProof && (
         <div 
-          className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-0 sm:p-4"
+          className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-[70] p-0 sm:p-4"
           onClick={() => {
             setShowPaymentModal(false);
             setCurrentViewingProof(null);

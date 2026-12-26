@@ -9,6 +9,13 @@ import {
   createTimeout,
   withTimeout,
 } from '@/lib/security';
+import {
+  isMissingDepositSplitColumn,
+  legacyDepositWrite,
+  parseDepositDate,
+  parseDepositTime,
+  splitDepositWrite,
+} from '@/lib/deposit-fields';
 
 // Disable caching for this route
 export const dynamic = 'force-dynamic';
@@ -48,6 +55,7 @@ export async function POST(request: Request) {
     const linenumValue = formData.get('linenum');
     const referenceNoValue = formData.get('referenceNo');
     const depositDateValue = formData.get('depositDate') || formData.get('depositDateTime');
+    const depositTimeValue = formData.get('depositTime');
     // Support both 'transId' and 'regId' for backward compatibility
     const regId = (typeof transIdValue === 'string' ? transIdValue : null) || 
                   (typeof regIdValue === 'string' ? regIdValue : null);
@@ -94,29 +102,32 @@ export async function POST(request: Request) {
     if (!depositDateRaw) {
       clearTimeout(timeoutId);
       return NextResponse.json(
-        { error: 'Deposit Date is required' },
+        { error: 'Date of Deposit is required' },
         { status: 400 }
       );
     }
-    const depositDateMatch = depositDateRaw.match(/^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/);
-    if (!depositDateMatch) {
+    const depositDate = parseDepositDate(depositDateRaw);
+    if (!depositDate) {
       clearTimeout(timeoutId);
       return NextResponse.json(
-        { error: 'Deposit Date is invalid' },
+        { error: 'Date of Deposit is invalid' },
         { status: 400 }
       );
     }
-    const depositDate = depositDateMatch[1];
-    const [depositYear, depositMonth, depositDay] = depositDate.split('-').map((part) => parseInt(part, 10));
-    const depositDateCheck = new Date(depositYear, depositMonth - 1, depositDay);
-    if (
-      depositDateCheck.getFullYear() !== depositYear ||
-      depositDateCheck.getMonth() !== depositMonth - 1 ||
-      depositDateCheck.getDate() !== depositDay
-    ) {
+
+    const depositTimeRaw = typeof depositTimeValue === 'string' ? depositTimeValue.trim() : '';
+    if (!depositTimeRaw) {
       clearTimeout(timeoutId);
       return NextResponse.json(
-        { error: 'Deposit Date is invalid' },
+        { error: 'Time of Deposit is required' },
+        { status: 400 }
+      );
+    }
+    const depositTime = parseDepositTime(depositTimeRaw);
+    if (!depositTime) {
+      clearTimeout(timeoutId);
+      return NextResponse.json(
+        { error: 'Time of Deposit must be in hh:mm:ss format' },
         { status: 400 }
       );
     }
@@ -453,19 +464,33 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await withTimeout(
+    const insertBase = {
+      regid: regIdString,
+      confcode: headerData.confcode, // NOT NULL - part of composite primary key
+      payment_proof_url: fileUrl,
+      linenum: linenum, // NOT NULL - part of composite primary key
+      reference_no: referenceNo,
+    };
+    let result = await withTimeout(
       supabase
         .from('regdep')
         .insert({
-          regid: regIdString,
-          confcode: headerData.confcode, // NOT NULL - part of composite primary key
-          payment_proof_url: fileUrl,
-          linenum: linenum, // NOT NULL - part of composite primary key
-          reference_no: referenceNo,
-          deposit_datetime: depositDate
+          ...insertBase,
+          ...splitDepositWrite(depositDate, depositTime),
         }),
       timeoutPromise
     ) as { error: any };
+    if (result.error && isMissingDepositSplitColumn(result.error)) {
+      result = await withTimeout(
+        supabase
+          .from('regdep')
+          .insert({
+            ...insertBase,
+            ...legacyDepositWrite(depositDate, depositTime),
+          }),
+        timeoutPromise
+      ) as { error: any };
+    }
     const { error: insertError } = result;
 
     if (insertError) {

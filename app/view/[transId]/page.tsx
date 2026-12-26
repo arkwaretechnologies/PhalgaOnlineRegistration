@@ -48,6 +48,8 @@ interface PaymentProof {
   linenum: number; // NOT NULL - part of composite primary key
   payment_proof_url: string;
   reference_no?: string | null;
+  dateofdeposit?: string | null;
+  timeofdeposit?: string | null;
   deposit_datetime?: string | null;
 }
 
@@ -64,6 +66,26 @@ function toDateInputValue(value?: string | null): string {
   if (!value) return '';
   const match = value.trim().match(/^(\d{4}-\d{2}-\d{2})/);
   return match ? match[1] : '';
+}
+
+function toTimeInputValue(value?: string | null): string {
+  if (!value) return '';
+  const raw = value.trim();
+  const timeOnly = raw.match(/^(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (timeOnly && !raw.includes('-')) {
+    return `${timeOnly[1]}:${timeOnly[2]}:${timeOnly[3] ?? '00'}`;
+  }
+  const dateTime = raw.match(/(?:T|\s)(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!dateTime) return '';
+  return `${dateTime[1]}:${dateTime[2]}:${dateTime[3] ?? '00'}`;
+}
+
+function proofDepositDate(proof: PaymentProof): string {
+  return proof.dateofdeposit || proof.deposit_datetime || '';
+}
+
+function proofDepositTime(proof: PaymentProof): string {
+  return toTimeInputValue(proof.timeofdeposit) || toTimeInputValue(proof.deposit_datetime);
 }
 
 interface Bank {
@@ -89,6 +111,7 @@ export default function ViewRegistration() {
   const [uploading, setUploading] = useState(false);
   const [referenceNo, setReferenceNo] = useState('');
   const [depositDate, setDepositDate] = useState('');
+  const [depositTime, setDepositTime] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [editingProof, setEditingProof] = useState<PaymentProof | null>(null);
@@ -305,7 +328,15 @@ export default function ViewRegistration() {
       return false;
     }
     if (!depositDate.trim()) {
-      toast.error('Deposit Date is required.');
+      toast.error('Date of Deposit is required.');
+      return false;
+    }
+    if (!depositTime.trim()) {
+      toast.error('Time of Deposit is required.');
+      return false;
+    }
+    if (!/^\d{2}:\d{2}(?::\d{2})?$/.test(depositTime.trim())) {
+      toast.error('Time of Deposit must be in hh:mm:ss format.');
       return false;
     }
     return true;
@@ -314,6 +345,7 @@ export default function ViewRegistration() {
   const resetDepositForm = () => {
     setReferenceNo('');
     setDepositDate('');
+    setDepositTime('');
     setSelectedFile(null);
     setEditingProof(null);
     setIsDraggingFile(false);
@@ -348,7 +380,8 @@ export default function ViewRegistration() {
     }
     setEditingProof(proof);
     setReferenceNo(proof.reference_no || '');
-    setDepositDate(toDateInputValue(proof.deposit_datetime));
+    setDepositDate(toDateInputValue(proofDepositDate(proof)));
+    setDepositTime(proofDepositTime(proof));
     setSelectedFile(null);
     setIsDraggingFile(false);
     if (fileInputRef.current) {
@@ -442,6 +475,7 @@ export default function ViewRegistration() {
       formData.append('transId', transId);
       formData.append('referenceNo', referenceNo.trim());
       formData.append('depositDate', depositDate.trim());
+      formData.append('depositTime', depositTime.trim().length === 5 ? `${depositTime.trim()}:00` : depositTime.trim());
       if (editingProof) {
         formData.append('confcode', editingProof.confcode);
         formData.append('linenum', String(editingProof.linenum));
@@ -791,8 +825,11 @@ export default function ViewRegistration() {
                               {proof.reference_no && (
                                 <p className="text-xs text-gray-600 mt-0.5">Reference No.: {proof.reference_no}</p>
                               )}
-                              {proof.deposit_datetime && (
-                                <p className="text-xs text-gray-600">Deposit Date: {formatDepositDate(proof.deposit_datetime)}</p>
+                              {proofDepositDate(proof) && (
+                                <p className="text-xs text-gray-600">Date of Deposit: {formatDepositDate(proofDepositDate(proof))}</p>
+                              )}
+                              {proofDepositTime(proof) && (
+                                <p className="text-xs text-gray-600">Time of Deposit: {proofDepositTime(proof)}</p>
                               )}
                             </div>
                           </div>
@@ -1085,31 +1122,45 @@ export default function ViewRegistration() {
             </div>
 
             <div className="px-5 sm:px-6 py-5 space-y-4 overflow-y-auto">
+              <div>
+                <label htmlFor="deposit-reference-no" className="block text-sm font-medium text-gray-800 mb-1.5">
+                  Reference No. <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id="deposit-reference-no"
+                  type="text"
+                  value={referenceNo}
+                  onChange={(e) => setReferenceNo(e.target.value)}
+                  maxLength={100}
+                  disabled={uploading}
+                  placeholder="Enter reference number"
+                  className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="deposit-reference-no" className="block text-sm font-medium text-gray-800 mb-1.5">
-                    Reference No. <span className="text-red-600">*</span>
-                  </label>
-                  <input
-                    id="deposit-reference-no"
-                    type="text"
-                    value={referenceNo}
-                    onChange={(e) => setReferenceNo(e.target.value)}
-                    maxLength={100}
-                    disabled={uploading}
-                    placeholder="Enter reference number"
-                    className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
-                  />
-                </div>
-                <div>
                   <label htmlFor="deposit-date" className="block text-sm font-medium text-gray-800 mb-1.5">
-                    Deposit Date <span className="text-red-600">*</span>
+                    Date of Deposit <span className="text-red-600">*</span>
                   </label>
                   <input
                     id="deposit-date"
                     type="date"
                     value={depositDate}
                     onChange={(e) => setDepositDate(e.target.value)}
+                    disabled={uploading}
+                    className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="deposit-time" className="block text-sm font-medium text-gray-800 mb-1.5">
+                    Time of Deposit <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    id="deposit-time"
+                    type="time"
+                    step="1"
+                    value={depositTime}
+                    onChange={(e) => setDepositTime(e.target.value)}
                     disabled={uploading}
                     className="w-full h-11 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white disabled:bg-gray-100 disabled:cursor-not-allowed"
                   />

@@ -49,8 +49,8 @@ const DEFAULT_PROVINCES = [
   'ZAMBOANGA DEL SUR'
 ];
 
-const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
-const ANC_TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL','4XL','5XL'];
+const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL'];
+const ANC_TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL'];
 const FOOD_PREFERENCE_OPTIONS = ['ANY DISH', 'NON PORK'];
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -127,6 +127,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     psgc: string | null;
     is_anc?: string | null;
     have_tshirt?: string | null;
+    have_barangay?: string | null;
     include_psgc?: string | null;
   } | null>(null);
   const [provinces, setProvinces] = useState<string[]>([]); // Start with empty array - only show fetched provinces
@@ -136,6 +137,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
+  const haveBarangay = (conference?.have_barangay || '').toString().trim().toUpperCase() !== 'N';
   const ANC_POSITION_CHOICES = [
     'MUNICIPAL ACCOUNTANT',
     'CITY ACCOUNTANT',
@@ -240,7 +242,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
     // Fetch positions from database
     // console.log('=== Fetching Positions from API ===');
-    fetch('/api/get-positions')
+    fetch(appendConfcode('/api/get-positions', confcode))
       .then(res => res.json())
       .then(data => {
         // console.log('Positions API Response:', data);
@@ -698,7 +700,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
   // Helper function to check if Barangay should be enabled for a participant
   const isBarangayEnabled = (participant: Participant): boolean => {
-    if (isAnc) return false;
+    if (isAnc || !haveBarangay) return false;
     if (!participant.position) return false;
     const lvl = getPositionLvl(participant.position);
     return lvl === 'BGY';
@@ -717,11 +719,12 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     return getFilteredPositions(effectiveLgu);
   };
 
-  // Helper function to get filtered positions based on LGU
-  // If LGU is "PROVINCE", exclude positions with lvl = 'BGY'
+  // Helper function to get filtered positions based on LGU and conference have_barangay
+  // If LGU is "PROVINCE" or have_barangay is N, exclude positions with lvl = 'BGY'
   const getFilteredPositions = (effectiveLgu: string): Array<{ name: string; lvl: string | null }> => {
-    if (effectiveLgu.toUpperCase().trim() === 'PROVINCE') {
-      return positionOptions.filter(p => p.lvl !== 'BGY');
+    const excludeBarangayPositions = !haveBarangay || effectiveLgu.toUpperCase().trim() === 'PROVINCE';
+    if (excludeBarangayPositions) {
+      return positionOptions.filter(p => (p.lvl || '').toString().trim().toUpperCase() !== 'BGY');
     }
     return positionOptions;
   };
@@ -799,6 +802,11 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       }
       if (!p.position || p.position.trim() === '') {
         setErrorModalMessage(`Participant ${i + 1}: Position is required.`);
+        setShowErrorModal(true);
+        return;
+      }
+      if (!haveBarangay && getPositionLvl(p.position) === 'BGY') {
+        setErrorModalMessage(`Participant ${i + 1}: This position is not available for this conference.`);
         setShowErrorModal(true);
         return;
       }
@@ -1468,7 +1476,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
           {haveTshirt && (
             <p className="mb-4 text-xs sm:text-sm text-gray-600">
-              <strong>NOTE:</strong> T-shirt size is limited to XS,S, M, L, XL, XXL
+              <strong>NOTE:</strong> T-shirt size is limited to XS,S, M, L, XL, XXL, XXXL
             </p>
           )}
 
@@ -1766,7 +1774,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       </>
                     ) : (
                       <>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={haveBarangay ? 'grid grid-cols-2 gap-2' : ''}>
                           <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">LGU *</label>
                             <input
@@ -1778,6 +1786,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               aria-label="LGU (from header)"
                             />
                           </div>
+                          {haveBarangay && (
                           <div>
                             <label className="block text-sm font-semibold text-gray-700 mb-[-1px]">
                               Barangay{isBarangayEnabled(participant) ? ' *' : ''}
@@ -1793,6 +1802,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               {barangayOptions.map(b => <option key={b} value={b}>{b}</option>)}
                             </select>
                           </div>
+                          )}
                         </div>
                         {haveTshirt && (
                         <div>
@@ -1850,7 +1860,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                 <col style={{ width: '4%' }} />
                 <col style={{ width: '12%' }} />
                 <col style={{ width: '10%' }} />
-                <col style={{ width: '10%' }} />
+                {haveBarangay && <col style={{ width: '10%' }} />}
                 {haveTshirt && <col style={{ width: '7%' }} />}
                 <col style={{ width: '8%' }} />
                 <col style={{ width: '8%' }} />
@@ -1863,7 +1873,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">SUFFIX</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">POSITION</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LGU</th>
+                  {haveBarangay && (
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">BARANGAY</th>
+                  )}
                   {haveTshirt && (
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">T-SHIRT</th>
                   )}
@@ -2017,6 +2029,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             aria-label="LGU (from header)"
                           />
                         </td>
+                        {haveBarangay && (
                         <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[140px]">
                           <select
                             value={participant.barangay}
@@ -2036,6 +2049,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             {barangayOptions.map(b => <option key={b} value={b}>{b}</option>)}
                           </select>
                         </td>
+                        )}
                       </>
                     )}
                     {haveTshirt && (
@@ -2359,7 +2373,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                                 <div><span className="font-semibold text-gray-700">Provincial League:</span> <span className="text-gray-900">{pendingFormData[`PROVINCIALLEAGUE|${index}`] || '-'}</span></div>
                               </>
                             )}
-                            {!isAnc && (
+                            {!isAnc && haveBarangay && (
                               <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{pendingFormData[`BRGY|${index}`] || '-'}</span></div>
                             )}
                             {haveTshirt && (
@@ -2399,7 +2413,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[120px]">Provincial League</th>
                             </>
                           )}
-                          {!isAnc && (
+                          {!isAnc && haveBarangay && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[240px]">Barangay</th>
                           )}
                           {haveTshirt && !isAnc && (
@@ -2443,7 +2457,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                                   <td className="border border-gray-300 p-2 text-gray-900">{pendingFormData[`PROVINCIALLEAGUE|${index}`] || '-'}</td>
                                 </>
                               )}
-                              {!isAnc && (
+                              {!isAnc && haveBarangay && (
                                 <td className="border border-gray-300 p-2 text-gray-900 min-w-[240px]">{pendingFormData[`BRGY|${index}`] || '-'}</td>
                               )}
                               {haveTshirt && (

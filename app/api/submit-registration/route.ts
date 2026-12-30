@@ -72,6 +72,7 @@ export async function POST(request: Request) {
     const confcode = conference.confcode;
     const isAnc = (conference as { is_anc?: string | null }).is_anc?.toString().trim().toUpperCase() === 'Y';
     const haveTshirt = (conference as { have_tshirt?: string | null }).have_tshirt?.toString().trim().toUpperCase() !== 'N';
+    const haveBarangay = (conference as { have_barangay?: string | null }).have_barangay?.toString().trim().toUpperCase() !== 'N';
     const closedConference = (conference as { closed_conference?: string | null }).closed_conference;
     if (closedConference && String(closedConference).toUpperCase().trim() === 'Y') {
       clearTimeout(timeoutId);
@@ -202,6 +203,30 @@ export async function POST(request: Request) {
     };
     const regdate = getManilaTime();
 
+    let barangayPositionNames = new Set<string>();
+    if (!isAnc && !haveBarangay) {
+      const { data: barangayPositions, error: barangayPositionsError } = await withTimeout(
+        supabase
+          .from('positions')
+          .select('name, lvl')
+          .eq('lvl', 'BGY'),
+        timeoutPromise
+      ) as { data: { name: string; lvl: string | null }[] | null; error: any };
+
+      if (barangayPositionsError) {
+        console.error('Error fetching barangay positions:', barangayPositionsError);
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: 'Failed to validate participant positions. Please try again.' },
+          { status: 500 }
+        );
+      }
+
+      barangayPositionNames = new Set(
+        (barangayPositions || []).map((row) => (row.name || '').toString().trim().toUpperCase())
+      );
+    }
+
     // Build participants array for atomic RPC (duplicate check + insert under advisory lock)
     const participants: Record<string, string | null>[] = [];
     for (let i = 0; i < detailcount; i++) {
@@ -229,14 +254,22 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+      const designation = (formData[`DESIGNATION|${i}`] || '').toString().trim().toUpperCase();
+      if (!isAnc && !haveBarangay && barangayPositionNames.has(designation)) {
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: `Participant ${i + 1}: This position is not available for this conference.` },
+          { status: 400 }
+        );
+      }
       const participantProvince = (formData[`PROVINCE|${i}`] || province).toString().trim().toUpperCase();
       participants.push({
         lastname: (formData[`LASTNAME|${i}`] || '').toString().trim().toUpperCase(),
         firstname: (formData[`FIRSTNAME|${i}`] || '').toString().trim().toUpperCase(),
         middleinit: (formData[`MI|${i}`] || '').toString().trim().toUpperCase(),
         suffix: (formData[`SUFFIX|${i}`] || '').toString().trim().toUpperCase() || null,
-        designation: (formData[`DESIGNATION|${i}`] || '').toString().trim().toUpperCase(),
-        brgy: (formData[`BRGY|${i}`] || '').toString().trim().toUpperCase(),
+        designation,
+        brgy: haveBarangay ? (formData[`BRGY|${i}`] || '').toString().trim().toUpperCase() : '',
         lgu: (formData[`LGU|${i}`] || lgu).toString().trim().toUpperCase(),
         province: participantProvince,
         tshirtsize: haveTshirt ? tshirtsizeRaw : null,

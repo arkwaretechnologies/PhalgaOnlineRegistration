@@ -132,6 +132,7 @@ export default function ViewRegistration() {
     venue: string | null;
     is_anc?: string | null;
     have_tshirt?: string | null;
+    have_barangay?: string | null;
     payment_close?: string | null;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -313,6 +314,7 @@ export default function ViewRegistration() {
 
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
+  const haveBarangay = (conference?.have_barangay || '').toString().trim().toUpperCase() !== 'N';
   const paymentClosed = (conference?.payment_close || '').toString().trim().toUpperCase() === 'Y';
   const PAYMENT_CLOSED_MESSAGE = 'Payment submission is now closed. Upload of proof of payment is no longer accepted.';
   const maxPaymentProofUploads = details.length;
@@ -926,7 +928,7 @@ export default function ViewRegistration() {
                       <div><span className="font-semibold text-gray-700">Provincial League:</span> <span className="text-gray-900">{detail.provincialleague || '-'}</span></div>
                     </>
                   )}
-                  {!isAnc && (
+                  {!isAnc && haveBarangay && (
                     <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{detail.brgy || '-'}</span></div>
                   )}
                   {haveTshirt && (
@@ -959,7 +961,7 @@ export default function ViewRegistration() {
                       <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Provincial League</th>
                     </>
                   )}
-                  {!isAnc && (
+                  {!isAnc && haveBarangay && (
                     <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Barangay</th>
                   )}
                   {haveTshirt && (
@@ -990,7 +992,7 @@ export default function ViewRegistration() {
                         <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.provincialleague || '-'}</td>
                       </>
                     )}
-                    {!isAnc && (
+                    {!isAnc && haveBarangay && (
                       <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.brgy || '-'}</td>
                     )}
                     {haveTshirt && (

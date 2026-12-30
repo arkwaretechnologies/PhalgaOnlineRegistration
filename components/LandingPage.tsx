@@ -17,6 +17,10 @@ function formatConferenceDateRange(dateFrom: string | null, dateTo: string | nul
   return `${month1} ${d1} - ${month2} ${d2}, ${y2}`;
 }
 
+function formatConferenceName(name: string | null | undefined): string {
+  return (name || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
 export default function LandingPage() {
   const [transId, setTransId] = useState('');
   const [error, setError] = useState('');
@@ -307,7 +311,7 @@ export default function LandingPage() {
     }
   };
 
-  const conferenceName = conference?.name || '18th Mindanao Geographic Conference';
+  const conferenceName = formatConferenceName(conference?.name) || '18th Mindanao Geographic Conference';
   const dateRangeStr = formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null);
   const venueStr = conference?.venue || '';
 
@@ -351,8 +355,8 @@ export default function LandingPage() {
             <>
               {/* Conference name - same style as single venue */}
               {venues[0]?.name && (
-                <p className="text-center text-sm sm:text-base font-semibold tracking-wide mb-1 mt-6" style={{ color: '#1A1A1D' }}>
-                  {venues[0].name}
+                <p className="text-center text-sm sm:text-base font-semibold tracking-wide mb-1 mt-6 whitespace-pre-wrap break-words" style={{ color: '#1A1A1D' }}>
+                  {formatConferenceName(venues[0].name)}
                 </p>
               )}
               {/* Venue dropdown - styled like Registration Verification input */}
@@ -556,7 +560,7 @@ export default function LandingPage() {
           ) : (
             <>
           {/* Conference name - plain text (single venue) */}
-          <p className="text-center text-sm sm:text-base font-semibold  tracking-wide mb-1 mt-6" style={{ color: '#1A1A1D' }}>
+          <p className="text-center text-sm sm:text-base font-semibold tracking-wide mb-1 mt-6 whitespace-pre-wrap break-words" style={{ color: '#1A1A1D' }}>
             {conferenceName}
           </p>
 

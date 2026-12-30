@@ -49,8 +49,8 @@ const DEFAULT_PROVINCES = [
   'ZAMBOANGA DEL SUR'
 ];
 
-const TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL'];
-const ANC_TSHIRT_SIZES = ['XS','S', 'M', 'L', 'XL', 'XXL','XXXL'];
+const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL','XXXL'];
+const ANC_TSHIRT_SIZES = ['S', 'M', 'L', 'XL', 'XXL','XXXL'];
 const FOOD_PREFERENCE_OPTIONS = ['ANY DISH', 'NON PORK'];
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1476,7 +1476,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
           {haveTshirt && (
             <p className="mb-4 text-xs sm:text-sm text-gray-600">
-              <strong>NOTE:</strong> T-shirt size is limited to XS,S, M, L, XL, XXL, XXXL
+              <strong>NOTE:</strong> T-shirt size is limited to S, M, L, XL, XXL, XXXL
             </p>
           )}
 

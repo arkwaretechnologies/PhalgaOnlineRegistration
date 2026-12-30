@@ -69,6 +69,11 @@ function formatConferenceDateRange(dateFrom: string | null, dateTo: string | nul
   return `${month1} ${d1} - ${month2} ${d2}, ${y2}`;
 }
 
+function formatConferenceDisplayName(name: string | null | undefined): string {
+  const formatted = (name || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  return formatted ? formatted.toUpperCase() : '18TH MINDANAO GEOGRAPHIC CONFERENCE';
+}
+
 function appendConfcode(url: string, confcode: string | null | undefined): string {
   if (!confcode || !confcode.trim()) return url;
   const sep = url.includes('?') ? '&' : '?';
@@ -1230,7 +1235,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             {/* Mobile Card Layout */}
             <div className="border border-gray-300 rounded-lg p-3 bg-gray-50">
               <div className="font-semibold text-sm text-gray-900 mb-1">CONFERENCE</div>
-              <div className="text-sm text-gray-900">{conference?.name?.toUpperCase() || '18TH MINDANAO GEOGRAPHIC CONFERENCE'}</div>
+              <div className="text-sm text-gray-900 whitespace-pre-wrap break-words">{formatConferenceDisplayName(conference?.name)}</div>
               {formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null) && (
                 <div className="mt-1.5 text-sm text-gray-600">{formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null)}</div>
               )}
@@ -1346,7 +1351,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             <tbody>
               <tr>
                 <td className="border border-gray-300 p-2 bg-gray-100 font-semibold text-gray-900">CONFERENCE</td>
-                <td className="border border-gray-300 p-2 text-gray-900">{conference?.name?.toUpperCase() || '18TH MINDANAO GEOGRAPHIC CONFERENCE'}</td>
+                <td className="border border-gray-300 p-2 text-gray-900 whitespace-pre-wrap break-words">{formatConferenceDisplayName(conference?.name)}</td>
               </tr>
               {formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null) && (
                 <tr>
@@ -2262,7 +2267,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                   <div className="block sm:hidden space-y-2">
                     <div className="border border-gray-300 rounded p-2 bg-gray-100">
                       <div className="text-xs font-semibold text-gray-900 mb-1">Conference</div>
-                      <div className="text-xs text-gray-900">{conference?.name?.toUpperCase() || '18TH MINDANAO GEOGRAPHIC CONFERENCE'}</div>
+                      <div className="text-xs text-gray-900 whitespace-pre-wrap break-words">{formatConferenceDisplayName(conference?.name)}</div>
                       {formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null) && (
                         <div className="text-xs text-gray-600 mt-1">{formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null)}</div>
                       )}
@@ -2300,7 +2305,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                     <tbody>
                       <tr>
                         <td className="border border-gray-300 p-2 bg-gray-100 font-semibold text-gray-900 w-1/3">Conference</td>
-                        <td className="border border-gray-300 p-2 text-gray-900">{conference?.name?.toUpperCase() || '18TH MINDANAO GEOGRAPHIC CONFERENCE'}</td>
+                        <td className="border border-gray-300 p-2 text-gray-900 whitespace-pre-wrap break-words">{formatConferenceDisplayName(conference?.name)}</td>
                       </tr>
                       {formatConferenceDateRange(conference?.date_from ?? null, conference?.date_to ?? null) && (
                         <tr>

@@ -9,6 +9,7 @@ import {
   createTimeout,
   withTimeout,
 } from '@/lib/security';
+import { isCpaIdPublicUrl } from '@/lib/cpa-id';
 
 // Disable caching for this route to ensure fresh data
 export const dynamic = 'force-dynamic';
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     const isAnc = (conference as { is_anc?: string | null }).is_anc?.toString().trim().toUpperCase() === 'Y';
     const haveTshirt = (conference as { have_tshirt?: string | null }).have_tshirt?.toString().trim().toUpperCase() !== 'N';
     const haveBarangay = (conference as { have_barangay?: string | null }).have_barangay?.toString().trim().toUpperCase() !== 'N';
+    const hasCpd = (conference as { has_cpd?: string | null }).has_cpd?.toString().trim().toUpperCase() === 'Y';
     const closedConference = (conference as { closed_conference?: string | null }).closed_conference;
     if (closedConference && String(closedConference).toUpperCase().trim() === 'Y') {
       clearTimeout(timeoutId);
@@ -236,6 +238,85 @@ export async function POST(request: Request) {
         const dateObj = new Date(expirydateStr);
         if (!isNaN(dateObj.getTime())) expirydate = dateObj.toISOString().split('T')[0];
       }
+      const birthdateStr = (formData[`BIRTHDATE|${i}`] || '').toString().trim();
+      let dateofbirth: string | null = null;
+      if (birthdateStr) {
+        const dateObj = new Date(birthdateStr);
+        if (!isNaN(dateObj.getTime())) dateofbirth = dateObj.toISOString().split('T')[0];
+      }
+      const prcnum = (formData[`PRCNUM|${i}`] || '').toString().trim().toUpperCase();
+      const participantEmail = (formData[`EMAIL|${i}`] || '').toString().trim().toLowerCase();
+      const participantContact = (formData[`CONTACTNUMBER|${i}`] || '').toString().trim();
+      const isCpa = hasCpd && (
+        (formData[`CPA|${i}`] || '').toString().trim().toUpperCase() === 'Y' ||
+        (!!prcnum && !!dateofbirth)
+      );
+      if (isCpa) {
+        if (!prcnum) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: PRC ID No. is required for CPA.` },
+            { status: 400 }
+          );
+        }
+        if (!dateofbirth) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: Birth Date is required for CPA.` },
+            { status: 400 }
+          );
+        }
+        if (!expirydate) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: Expiry Date is required for CPA.` },
+            { status: 400 }
+          );
+        }
+        if (!participantEmail) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: Email Address is required for CPA.` },
+            { status: 400 }
+          );
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(participantEmail)) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: A valid Email Address is required for CPA.` },
+            { status: 400 }
+          );
+        }
+        if (!/^09\d{9}$/.test(participantContact)) {
+          clearTimeout(timeoutId);
+          return NextResponse.json(
+            { error: `Participant ${i + 1}: Contact No. must start with 09 and be exactly 11 digits.` },
+            { status: 400 }
+          );
+        }
+      }
+      const cpaIdUrl = (formData[`CPAIDURL|${i}`] || '').toString().trim();
+      if (isCpa && !cpaIdUrl) {
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: `Participant ${i + 1}: PRC ID image is required for CPA.` },
+          { status: 400 }
+        );
+      }
+      if (cpaIdUrl && !isCpa) {
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: `Participant ${i + 1}: PRC ID image is only allowed for CPA participants.` },
+          { status: 400 }
+        );
+      }
+      if (cpaIdUrl && !isCpaIdPublicUrl(cpaIdUrl)) {
+        clearTimeout(timeoutId);
+        return NextResponse.json(
+          { error: `Participant ${i + 1}: PRC ID image URL is invalid.` },
+          { status: 400 }
+        );
+      }
       const provincialleague = (formData[`PROVINCIALLEAGUE|${i}`] || '').toString().trim().toUpperCase() || null;
       const phalgamember = (formData[`MEMBER|${i}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : null;
       const food_preference = (formData[`FOOD_PREFERENCE|${i}`] || '').toString().trim().toUpperCase();
@@ -273,13 +354,15 @@ export async function POST(request: Request) {
         lgu: (formData[`LGU|${i}`] || lgu).toString().trim().toUpperCase(),
         province: participantProvince,
         tshirtsize: haveTshirt ? tshirtsizeRaw : null,
-        contactnum: (formData[`CONTACTNUMBER|${i}`] || '').toString().trim().toUpperCase(),
-        prcnum: (formData[`PRCNUM|${i}`] || '').toString().trim().toUpperCase(),
+        contactnum: participantContact,
+        prcnum,
         expirydate,
+        dateofbirth,
         provincialleague,
         phalgamember,
         food_preference,
-        email: (formData[`EMAIL|${i}`] || '').toString().trim().toLowerCase()
+        email: participantEmail,
+        cpa_id_url: isCpa ? (cpaIdUrl || null) : null
       });
     }
 
@@ -408,6 +491,12 @@ export async function POST(request: Request) {
               provincialleague: row.provincialleague ?? null,
               phalgamember: row.phalgamember ?? null,
               food_preference: row.food_preference ?? null,
+              dateofbirth: row.dateofbirth ?? null,
+              prcnum: row.prcnum || null,
+              expirydate: row.expirydate ?? null,
+              email: row.email || null,
+              contactnum: row.contactnum || null,
+              cpa_id_url: row.cpa_id_url || null,
             })
             .eq('regid', regId)
             .eq('confcode', confcode)
@@ -417,7 +506,12 @@ export async function POST(request: Request) {
 
         if (updateErr) {
           console.error('Failed to update regd ANC fields:', updateErr);
-          throw new Error('Failed to save additional registration details.');
+          const missingCpaIdColumn = /cpa_id_url/i.test(updateErr.message || '') || /cpa_id_url/i.test(updateErr.details || '');
+          throw new Error(
+            missingCpaIdColumn
+              ? 'CPA ID column is not configured. Please run sql/setup_cpa_id_storage.sql.'
+              : 'Failed to save additional registration details.'
+          );
         }
       }
     } catch (e) {

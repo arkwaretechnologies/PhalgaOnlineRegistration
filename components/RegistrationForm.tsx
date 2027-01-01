@@ -4,6 +4,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import CpaDetailsModal, { type CpaDraft } from '@/components/CpaDetailsModal';
 
 interface Participant {
   id: number;
@@ -18,6 +19,8 @@ interface Participant {
   barangay: string;
   prcNo?: string;
   expiryDate?: string;
+  birthDate?: string;
+  isCpa?: boolean;
   prcNotAvailable?: boolean;
   provincialLeague?: string;
   tshirt: string;
@@ -26,6 +29,9 @@ interface Participant {
   foodPreference?: string;
   contactNo?: string;
   email?: string;
+  cpaIdFile?: File | null;
+  cpaIdUrl?: string;
+  cpaIdFileName?: string;
 }
 
 // Default provinces list as fallback if API fails
@@ -80,6 +86,25 @@ function appendConfcode(url: string, confcode: string | null | undefined): strin
   return `${url}${sep}confcode=${encodeURIComponent(confcode.trim())}`;
 }
 
+function ActionIcon({ d }: { d: string }) {
+  return (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
+    </svg>
+  );
+}
+
+function ViewIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+    </svg>
+  );
+}
+
+const ACTION_ICON_BTN = 'inline-flex items-center justify-center rounded text-white';
+
 export default function RegistrationForm({ confcode }: { confcode?: string | null }) {
   const router = useRouter();
   const [province, setProvince] = useState('');
@@ -105,6 +130,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     barangay: '',
     prcNo: '',
     expiryDate: '',
+    birthDate: '',
+    isCpa: false,
     prcNotAvailable: false,
     provincialLeague: '',
     tshirt: '',
@@ -133,6 +160,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     is_anc?: string | null;
     have_tshirt?: string | null;
     have_barangay?: string | null;
+    has_cpd?: string | null;
     include_psgc?: string | null;
   } | null>(null);
   const [provinces, setProvinces] = useState<string[]>([]); // Start with empty array - only show fetched provinces
@@ -143,6 +171,15 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
   const haveBarangay = (conference?.have_barangay || '').toString().trim().toUpperCase() !== 'N';
+  const hasCpd = (conference?.has_cpd || '').toString().trim().toUpperCase() === 'Y';
+  const [cpaModal, setCpaModal] = useState<{
+    participantId: number;
+    mode: 'edit' | 'view';
+    isNew: boolean;
+    draft: Participant;
+    snapshot: Participant;
+  } | null>(null);
+  const [cpaModalError, setCpaModalError] = useState('');
   const ANC_POSITION_CHOICES = [
     'MUNICIPAL ACCOUNTANT',
     'CITY ACCOUNTANT',
@@ -534,6 +571,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       barangay: '',
       prcNo: '',
       expiryDate: '',
+      birthDate: '',
+      isCpa: false,
       prcNotAvailable: false,
       provincialLeague: '',
       tshirt: '',
@@ -545,8 +584,22 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     }]);
   };
 
-  const deleteParticipant = (id: number) => {
+  const deleteStoredCpaId = async (url?: string) => {
+    const storedUrl = (url || '').trim();
+    if (!storedUrl) return;
+    try {
+      await fetch(appendConfcode(`/api/delete-cpa-id?url=${encodeURIComponent(storedUrl)}`, confcode), {
+        method: 'DELETE',
+      });
+    } catch (error) {
+      console.error('Failed to delete stored CPA ID image:', error);
+    }
+  };
+
+  const deleteParticipant = async (id: number) => {
     if (participants.length > 1) {
+      const removed = participants.find(p => p.id === id);
+      await deleteStoredCpaId(removed?.cpaIdUrl);
       setParticipants(participants.filter(p => p.id !== id));
     }
   };
@@ -572,6 +625,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       barangay: '',
       prcNo: '',
       expiryDate: '',
+      birthDate: '',
+      isCpa: false,
       prcNotAvailable: false,
       provincialLeague: '',
       tshirt: '',
@@ -614,7 +669,16 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     return value.replace(/\D/g, '');
   };
 
+  const isCpaRowLocked = (participant: Participant) => hasCpd && !!participant.isCpa;
+
+  const cpaDetailsComplete = (participant: Participant) =>
+    !!(participant.prcNo || '').toString().trim() && !!(participant.birthDate || '').toString().trim();
+
   const updateParticipant = (id: number, field: keyof Participant, value: string | boolean) => {
+    const current = participants.find(p => p.id === id);
+    if (current && isCpaRowLocked(current) && field !== 'isCpa') {
+      return;
+    }
     // Field-specific sanitization
     if (field === 'middleNameNotApplicable') {
       const checked = value === true;
@@ -768,6 +832,203 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
     }));
   };
 
+  const openCpaModal = (participant: Participant, mode: 'edit' | 'view', isNew: boolean) => {
+    setCpaModal({
+      participantId: participant.id,
+      mode,
+      isNew,
+      draft: { ...participant },
+      snapshot: { ...participant },
+    });
+    setCpaModalError('');
+  };
+
+  const handleCpaToggle = async (participant: Participant, checked: boolean) => {
+    if (!hasCpd) return;
+    if (checked) {
+      setParticipants(prev => prev.map(p => p.id === participant.id ? { ...p, isCpa: true } : p));
+      openCpaModal({ ...participant, isCpa: true }, 'edit', !cpaDetailsComplete(participant));
+      return;
+    }
+    await deleteStoredCpaId(participant.cpaIdUrl);
+    setParticipants(prev => prev.map(p => p.id === participant.id ? {
+      ...p,
+      isCpa: false,
+      prcNo: '',
+      birthDate: '',
+      expiryDate: '',
+      email: '',
+      contactNo: '',
+      cpaIdFile: null,
+      cpaIdUrl: '',
+      cpaIdFileName: '',
+    } : p));
+  };
+
+  const updateCpaDraft = (field: keyof CpaDraft, value: string | boolean) => {
+    setCpaModal(prev => {
+      if (!prev) return prev;
+      if (field === 'middleNameNotApplicable') {
+        const checked = value === true;
+        return {
+          ...prev,
+          draft: {
+            ...prev.draft,
+            middleNameNotApplicable: checked,
+            middleInit: checked ? '' : prev.draft.middleInit,
+          },
+        };
+      }
+      let nextValue = typeof value === 'string' ? value : '';
+      if (field === 'middleInit') {
+        nextValue = nextValue.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+      }
+      if (field === 'prcNo') {
+        const numericOnly = formatPRCNumber(nextValue);
+        if (numericOnly !== nextValue) {
+          toast.warning('PRC No must be numbers only.');
+        }
+        nextValue = numericOnly;
+      }
+      if (field === 'contactNo') {
+        const numericOnly = formatContactNumber(nextValue);
+        if (/\D/.test(nextValue)) {
+          toast.warning('Contact No must be numbers only.');
+        }
+        nextValue = numericOnly;
+      }
+      return { ...prev, draft: { ...prev.draft, [field]: nextValue } };
+    });
+  };
+
+  const updateCpaDraftFile = (file: File | null) => {
+    setCpaModal(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        draft: {
+          ...prev.draft,
+          cpaIdFile: file,
+          cpaIdFileName: file ? file.name : '',
+          cpaIdUrl: file ? prev.draft.cpaIdUrl : '',
+        },
+      };
+    });
+  };
+
+  const handleCpaDraftPositionChange = (newPosition: string) => {
+    const newPositionUpper = newPosition.toUpperCase();
+    const lvl = getPositionLvl(newPositionUpper);
+    setCpaModal(prev => {
+      if (!prev) return prev;
+      const shouldClearBarangay = isAnc ? true : lvl !== 'BGY';
+      return {
+        ...prev,
+        draft: {
+          ...prev.draft,
+          position: newPositionUpper,
+          barangay: shouldClearBarangay ? '' : prev.draft.barangay,
+        },
+      };
+    });
+  };
+
+  const closeCpaModal = () => {
+    if (!cpaModal) return;
+    if (cpaModal.mode === 'view') {
+      setCpaModal(null);
+      setCpaModalError('');
+      return;
+    }
+    if (cpaModal.isNew) {
+      setParticipants(prev => prev.map(p => p.id === cpaModal.participantId ? { ...cpaModal.snapshot, isCpa: false } : p));
+    } else {
+      setParticipants(prev => prev.map(p => p.id === cpaModal.participantId ? { ...cpaModal.snapshot } : p));
+    }
+    setCpaModal(null);
+    setCpaModalError('');
+  };
+
+  const saveCpaModal = () => {
+    if (!cpaModal) return;
+    const draft = cpaModal.draft;
+    if (!(draft.prcNo || '').toString().trim()) {
+      setCpaModalError('PRC ID No. is required.');
+      return;
+    }
+    if (!(draft.lastName || '').trim()) {
+      setCpaModalError('Last Name is required.');
+      return;
+    }
+    if (!(draft.firstName || '').trim()) {
+      setCpaModalError('First Name is required.');
+      return;
+    }
+    if (!draft.middleNameNotApplicable && !(draft.middleInit || '').trim()) {
+      setCpaModalError('M.I. is required, or check N/A.');
+      return;
+    }
+    if (!(draft.birthDate || '').toString().trim()) {
+      setCpaModalError('Birth Date is required.');
+      return;
+    }
+    if (!(draft.expiryDate || '').toString().trim()) {
+      setCpaModalError('Expiry Date is required.');
+      return;
+    }
+    const contact = (draft.contactNo || '').toString().trim();
+    if (!contact || !validateContactNumber(contact)) {
+      setCpaModalError('Contact No. must start with 09 and be exactly 11 digits.');
+      return;
+    }
+    const email = (draft.email || '').toString().trim();
+    if (!email || !validateEmail(email)) {
+      setCpaModalError('A valid Email Address is required.');
+      return;
+    }
+    if (!(draft.position || '').trim()) {
+      setCpaModalError('Position is required.');
+      return;
+    }
+    if (!isAnc && getPositionLvl(draft.position) === 'BGY' && !(draft.barangay || '').trim()) {
+      setCpaModalError('Barangay is required for this position.');
+      return;
+    }
+    if (haveTshirt && !(draft.tshirt || '').trim()) {
+      setCpaModalError('T-Shirt is required.');
+      return;
+    }
+    if (!(draft.foodPreference || '').trim()) {
+      setCpaModalError('Food Preference is required.');
+      return;
+    }
+    if (!draft.cpaIdFile && !(draft.cpaIdUrl || '').toString().trim()) {
+      setCpaModalError('PRC ID image is required.');
+      return;
+    }
+    const previousUrl = (cpaModal.snapshot.cpaIdUrl || '').trim();
+    const nextUrl = (draft.cpaIdUrl || '').trim();
+    if (previousUrl && previousUrl !== nextUrl && !draft.cpaIdFile) {
+      void deleteStoredCpaId(previousUrl);
+    }
+    setParticipants(prev => prev.map(p => p.id === cpaModal.participantId ? {
+      ...p,
+      ...draft,
+      isCpa: true,
+      lastName: (draft.lastName || '').toUpperCase(),
+      firstName: (draft.firstName || '').toUpperCase(),
+      middleInit: draft.middleNameNotApplicable ? '' : (draft.middleInit || '').toUpperCase(),
+      suffix: (draft.suffix || '').toUpperCase(),
+      email: email.toLowerCase(),
+      contactNo: contact,
+      cpaIdFile: draft.cpaIdFile || null,
+      cpaIdUrl: draft.cpaIdFile ? (draft.cpaIdUrl || '') : nextUrl,
+      cpaIdFileName: draft.cpaIdFile?.name || draft.cpaIdFileName || '',
+    } : p));
+    setCpaModal(null);
+    setCpaModalError('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitMessage(null);
@@ -849,6 +1110,41 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
         setErrorModalMessage(`Participant ${i + 1}: FOOD PREFERENCE is required.`);
         setShowErrorModal(true);
         return;
+      }
+
+      if (hasCpd && p.isCpa) {
+        if (!(p.prcNo || '').toString().trim()) {
+          setErrorModalMessage(`Participant ${i + 1}: PRC ID No. is required for CPA.`);
+          setShowErrorModal(true);
+          return;
+        }
+        if (!(p.birthDate || '').toString().trim()) {
+          setErrorModalMessage(`Participant ${i + 1}: Birth Date is required for CPA.`);
+          setShowErrorModal(true);
+          return;
+        }
+        if (!(p.expiryDate || '').toString().trim()) {
+          setErrorModalMessage(`Participant ${i + 1}: Expiry Date is required for CPA.`);
+          setShowErrorModal(true);
+          return;
+        }
+        const cpaContact = (p.contactNo || '').toString().trim();
+        if (!cpaContact || !validateContactNumber(cpaContact)) {
+          setErrorModalMessage(`Participant ${i + 1}: Contact No. must start with 09 and be exactly 11 digits.`);
+          setShowErrorModal(true);
+          return;
+        }
+        const cpaEmail = (p.email || '').toString().trim();
+        if (!cpaEmail || !validateEmail(cpaEmail)) {
+          setErrorModalMessage(`Participant ${i + 1}: A valid Email Address is required for CPA.`);
+          setShowErrorModal(true);
+          return;
+        }
+        if (!p.cpaIdFile && !(p.cpaIdUrl || '').toString().trim()) {
+          setErrorModalMessage(`Participant ${i + 1}: PRC ID image is required for CPA.`);
+          setShowErrorModal(true);
+          return;
+        }
       }
 
       if (isAnc) {
@@ -985,17 +1281,20 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       formData[`LGU|${index}`] = (isAnc ? p.lgu : (p.lgu || lgu) ?? '').toString().trim();
       formData[`BRGY|${index}`] = isAnc ? '' : (p.barangay ?? '').toString().trim();
       formData[`TSHIRTSIZE|${index}`] = (p.tshirt ?? '').toString().trim();
-      formData[`PRCNUM|${index}`] = isAnc ? (p.prcNo ?? '').toString().trim() : '';
-      formData[`EXPIRYDATE|${index}`] = isAnc ? (p.expiryDate ?? '').toString().trim() : '';
+      formData[`PRCNUM|${index}`] = (isAnc || (hasCpd && p.isCpa)) ? (p.prcNo ?? '').toString().trim() : '';
+      formData[`EXPIRYDATE|${index}`] = (isAnc || (hasCpd && p.isCpa)) ? (p.expiryDate ?? '').toString().trim() : '';
+      formData[`BIRTHDATE|${index}`] = (hasCpd && p.isCpa) ? (p.birthDate ?? '').toString().trim() : '';
+      formData[`CPA|${index}`] = (hasCpd && p.isCpa) ? 'Y' : '';
       formData[`PROVINCIALLEAGUE|${index}`] = isAnc ? (p.provincialLeague ?? '').toString().trim() : '';
       formData[`MEMBER|${index}`] = isAnc && p.member ? 'Y' : '';
       formData[`FOOD_PREFERENCE|${index}`] = (p.foodPreference ?? '').toString().trim().toUpperCase();
-      formData[`CONTACTNUMBER|${index}`] = isAnc
+      formData[`CONTACTNUMBER|${index}`] = (isAnc || (hasCpd && p.isCpa))
         ? (p.contactNo ?? '').toString().trim()
         : (contactNo ?? '').toString().trim();
-      formData[`EMAIL|${index}`] = isAnc
+      formData[`EMAIL|${index}`] = (isAnc || (hasCpd && p.isCpa))
         ? (p.email ?? '').toString().trim()
         : (emailAddress ?? '').toString().trim();
+      formData[`CPAIDURL|${index}`] = (hasCpd && p.isCpa) ? (p.cpaIdUrl ?? '').toString().trim() : '';
     });
 
     // Store form data and show confirmation
@@ -1008,6 +1307,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
 
     setIsSubmitting(true);
     setSubmitMessage(null);
+    const uploadedCpaUrls: string[] = [];
 
     try {
       // Check registration count before submitting
@@ -1047,16 +1347,51 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
       // Proceed with submission (server will enforce limits)
       setShowConfirmation(false);
 
+      const formDataWithCpaIds = { ...pendingFormData };
+
+      try {
+        for (let index = 0; index < participants.length; index++) {
+          const participant = participants[index];
+          if (!(hasCpd && participant.isCpa && participant.cpaIdFile)) {
+            continue;
+          }
+          const uploadBody = new FormData();
+          uploadBody.append('file', participant.cpaIdFile);
+          const uploadResponse = await fetch(appendConfcode('/api/upload-cpa-id', confcode), {
+            method: 'POST',
+            body: uploadBody,
+          });
+          const uploadData = await uploadResponse.json();
+          if (!uploadResponse.ok || !uploadData.url) {
+            throw new Error(uploadData.error || `Failed to upload PRC ID image for participant ${index + 1}.`);
+          }
+          uploadedCpaUrls.push(uploadData.url);
+          formDataWithCpaIds[`CPAIDURL|${index}`] = uploadData.url;
+        }
+      } catch (uploadError) {
+        await Promise.all(uploadedCpaUrls.map(url => deleteStoredCpaId(url)));
+        setIsSubmitting(false);
+        setTimeout(() => {
+          setErrorModalMessage(uploadError instanceof Error ? uploadError.message : 'Failed to upload PRC ID image. Please try again.');
+          setShowErrorModal(true);
+        }, 100);
+        return;
+      }
+
       const submitUrl = appendConfcode('/api/submit-registration', confcode);
       const response = await fetch(submitUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(pendingFormData),
+        body: JSON.stringify(formDataWithCpaIds),
       });
 
       const data = await response.json();
+
+      if (!(response.ok && data.transId) && uploadedCpaUrls.length > 0) {
+        await Promise.all(uploadedCpaUrls.map(url => deleteStoredCpaId(url)));
+      }
 
       if (response.ok && data.transId) {
         // Redirect to landing page with registration ID
@@ -1113,6 +1448,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
         }
       }
     } catch (error) {
+      if (uploadedCpaUrls.length > 0) {
+        await Promise.all(uploadedCpaUrls.map(url => deleteStoredCpaId(url)));
+      }
       setIsSubmitting(false);
       setShowConfirmation(false); // Close confirmation modal if open
       // Use setTimeout to ensure confirmation modal closes before error modal shows
@@ -1480,8 +1818,13 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
           </table>
 
           {haveTshirt && (
-            <p className="mb-4 text-xs sm:text-sm text-gray-600">
+            <p className="mb-2 text-xs sm:text-sm text-gray-600">
               <strong>NOTE:</strong> T-shirt size is limited to S, M, L, XL, XXL, XXXL
+            </p>
+          )}
+          {hasCpd && (
+            <p className="mb-4 text-xs sm:text-sm text-gray-600">
+              <strong>*</strong> CPA&apos;s details (e.g., full name, date of birth, etc.) shall be inputted exactly as they appear on PRC ID
             </p>
           )}
 
@@ -1496,26 +1839,69 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             <div className="space-y-4">
               {participants.map((participant, index) => {
                 const oicPrc = isPrcNaAllowedForParticipant((participant.position || '').toString());
+                const cpaLocked = isCpaRowLocked(participant);
                 return (
                 <div key={participant.id} className="border border-gray-300 rounded-lg p-4 bg-blue-50 space-y-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-sm text-gray-900">Participant #{index + 1}</span>
-                    <div className="flex gap-2">
+                  <div className="flex items-center justify-between mb-2 gap-2">
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-sm text-gray-900">Participant #{index + 1}</span>
+                      {hasCpd && (
+                        <label className="flex items-start gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!!participant.isCpa}
+                            onChange={(e) => handleCpaToggle(participant, e.target.checked)}
+                            className="mt-0.5 rounded border-gray-300"
+                          />
+                          <span className="leading-tight">
+                            <span className="block text-xs font-semibold text-gray-700">CPA</span>
+                            <span className="block text-[10px] font-normal text-gray-600">Check if participant is CPA</span>
+                          </span>
+                        </label>
+                      )}
+                    </div>
+                    <div className="flex flex-nowrap gap-2 justify-end">
+                      {hasCpd && participant.isCpa && cpaDetailsComplete(participant) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openCpaModal(participant, 'view', false)}
+                            className={`${ACTION_ICON_BTN} w-9 h-9 bg-gray-600 hover:bg-gray-700 touch-target`}
+                            title="View CPA details"
+                            aria-label="View CPA details"
+                          >
+                            <ViewIcon />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCpaModal(participant, 'edit', false)}
+                            className={`${ACTION_ICON_BTN} w-9 h-9 bg-amber-500 hover:bg-amber-600 touch-target`}
+                            title="Edit CPA details"
+                            aria-label="Edit CPA details"
+                          >
+                            <ActionIcon d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => deleteParticipant(participant.id)}
-                        className="px-3 py-1.5 bg-red-500 text-white text-xs rounded hover:bg-red-600 touch-target"
+                        className={`${ACTION_ICON_BTN} w-9 h-9 bg-red-500 hover:bg-red-600 disabled:bg-gray-400 disabled:cursor-not-allowed touch-target`}
                         disabled={participants.length === 1}
+                        title="Delete participant"
+                        aria-label="Delete participant"
                       >
-                        Delete
+                        <ActionIcon d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                       </button>
                       <button
                         type="button"
                         onClick={() => insertParticipant(participant.id)}
                         disabled={participants.length >= MAX_PARTICIPANTS}
-                        className="px-3 py-1.5 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed touch-target"
+                        className={`${ACTION_ICON_BTN} w-9 h-9 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed touch-target`}
+                        title="Insert participant"
+                        aria-label="Insert participant"
                       >
-                        Insert
+                        <ActionIcon d="M12 4v16m8-8H4" />
                       </button>
                     </div>
                   </div>
@@ -1528,7 +1914,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           type="text"
                           value={participant.lastName}
                           onChange={(e) => updateParticipant(participant.id, 'lastName', e.target.value.toUpperCase())}
-                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                          disabled={cpaLocked}
                           required
                         />
                       </div>
@@ -1538,7 +1925,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           type="text"
                           value={participant.firstName}
                           onChange={(e) => updateParticipant(participant.id, 'firstName', e.target.value.toUpperCase())}
-                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                          disabled={cpaLocked}
                           required
                         />
                       </div>
@@ -1553,6 +1941,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               checked={!!participant.middleNameNotApplicable}
                               onChange={(e) => updateParticipant(participant.id, 'middleNameNotApplicable', e.target.checked)}
                               className="rounded border-gray-300"
+                              disabled={cpaLocked}
                             />
                             <span className="text-xs text-gray-600">N/A</span>
                           </label>
@@ -1563,7 +1952,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           onChange={(e) => updateParticipant(participant.id, 'middleInit', e.target.value.toUpperCase())}
                           className="w-full h-8 px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
                           maxLength={2}
-                          disabled={!!participant.middleNameNotApplicable}
+                          disabled={cpaLocked || !!participant.middleNameNotApplicable}
                         />
                       </div>
                       <div>
@@ -1572,7 +1961,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           type="text"
                           value={participant.suffix}
                           onChange={(e) => updateParticipant(participant.id, 'suffix', e.target.value.toUpperCase())}
-                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                          className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                          disabled={cpaLocked}
                           maxLength={12}
                         />
                       </div>
@@ -1582,7 +1972,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       <select
                         value={participant.position}
                         onChange={(e) => handlePositionChange(participant.id, e.target.value)}
-                        className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                        className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        disabled={cpaLocked}
                         required
                       >
                         <option value="">Select Position</option>
@@ -1605,7 +1996,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                                 ));
                                 if (val) fetchAncLgus(val);
                               }}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked}
                               required
                             >
                               <option value="">Select Province</option>
@@ -1619,9 +2011,9 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             <select
                               value={participant.lgu || ''}
                               onChange={(e) => updateParticipant(participant.id, 'lgu', e.target.value.toUpperCase())}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
                               required
-                              disabled={!participant.province}
+                              disabled={cpaLocked || !participant.province}
                             >
                               <option value="">Select LGU</option>
                               {getAncLguOptions(participant.province).map((l) => (
@@ -1643,6 +2035,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                                     checked={!!participant.prcNotAvailable}
                                     onChange={(e) => updateParticipant(participant.id, 'prcNotAvailable', e.target.checked)}
                                     className="w-3.5 h-3.5 rounded border-gray-300"
+                                    disabled={cpaLocked}
                                   />
                                   N/A
                                 </label>
@@ -1654,8 +2047,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               pattern="[0-9]*"
                               value={participant.prcNo || ''}
                               onChange={(e) => updateParticipant(participant.id, 'prcNo', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm"
-                              disabled={oicPrc && !!participant.prcNotAvailable}
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked || (oicPrc && !!participant.prcNotAvailable)}
                               required
                             />
                           </div>
@@ -1665,8 +2058,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               type="date"
                               value={participant.expiryDate || ''}
                               onChange={(e) => updateParticipant(participant.id, 'expiryDate', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm"
-                              disabled={oicPrc && !!participant.prcNotAvailable}
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked || (oicPrc && !!participant.prcNotAvailable)}
                               required
                             />
                           </div>
@@ -1681,7 +2074,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               maxLength={11}
                               value={participant.contactNo || ''}
                               onChange={(e) => updateParticipant(participant.id, 'contactNo', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm"
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked}
                               placeholder="09XXXXXXXXX"
                               title="Contact number must start with 09 and be exactly 11 digits"
                             />
@@ -1695,9 +2089,10 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               type="email"
                               value={participant.email || ''}
                               onChange={(e) => updateParticipant(participant.id, 'email', e.target.value)}
-                              className={`w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm ${
+                              className={`w-full h-8 px-3 py-1 border border-gray-300 rounded text-gray-900 bg-white text-sm disabled:bg-gray-100 ${
                                 participant.email && !validateEmail((participant.email || '').toString().trim()) ? 'border-red-500' : ''
                               }`}
+                              disabled={cpaLocked}
                               placeholder="name@example.com"
                             />
                             {participant.email && !validateEmail((participant.email || '').toString().trim()) && (
@@ -1711,7 +2106,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             <select
                               value={participant.provincialLeague || ''}
                               onChange={(e) => updateParticipant(participant.id, 'provincialLeague', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked}
                               required
                             >
                               <option value="">Select League</option>
@@ -1729,7 +2125,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             <select
                               value={participant.tshirt}
                               onChange={(e) => updateParticipant(participant.id, 'tshirt', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked}
                               required
                             >
                               <option value="">Select Size</option>
@@ -1747,6 +2144,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               checked={!!participant.member}
                               onChange={(e) => updateParticipant(participant.id, 'member', e.target.checked)}
                               className="rounded border-gray-300"
+                              disabled={cpaLocked}
                             />
                             <span className="text-sm font-semibold text-gray-700">
                               Member <span className="font-normal text-gray-500 text-xs">(Check if you are a member of PhALGA)</span>
@@ -1758,6 +2156,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               checked={!!participant.nonMember}
                               onChange={(e) => updateParticipant(participant.id, 'nonMember', e.target.checked)}
                               className="rounded border-gray-300"
+                              disabled={cpaLocked}
                             />
                             <span className="text-sm font-semibold text-gray-700">Non-Member</span>
                           </label>
@@ -1767,7 +2166,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           <select
                             value={participant.foodPreference || ''}
                             onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
-                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                            disabled={cpaLocked}
                             required
                           >
                             <option value="">Select...</option>
@@ -1799,8 +2199,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             <select
                               value={participant.barangay}
                               onChange={(e) => updateParticipant(participant.id, 'barangay', e.target.value)}
-                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
-                              disabled={!lgu || !isBarangayEnabled(participant)}
+                              className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                              disabled={cpaLocked || !lgu || !isBarangayEnabled(participant)}
                               required={isBarangayEnabled(participant)}
                             >
                               <option value="">Select Barangay</option>
@@ -1815,7 +2215,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           <select
                             value={participant.tshirt}
                             onChange={(e) => updateParticipant(participant.id, 'tshirt', e.target.value)}
-                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                            disabled={cpaLocked}
                             required
                           >
                             <option value="">Select Size</option>
@@ -1830,7 +2231,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           <select
                             value={participant.foodPreference || ''}
                             onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
-                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
+                            className="w-full h-8 px-3 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                            disabled={cpaLocked}
                             required
                           >
                             <option value="">Select...</option>
@@ -1857,61 +2259,82 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                 (Total: {participants.length} {participants.length === 1 ? 'participant' : 'participants'})
               </span>
             </div>
-            <table className="w-full min-w-[1100px] table-fixed border-collapse border border-gray-300">
+            <table className={`w-full ${hasCpd ? 'min-w-[1028px]' : 'min-w-[948px]'} table-fixed border-collapse border border-gray-300`}>
               <colgroup>
-                <col style={{ width: '16%' }} />
-                <col style={{ width: '16%' }} />
-                <col style={{ width: '7%' }} />
-                <col style={{ width: '4%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '10%' }} />
-                {haveBarangay && <col style={{ width: '10%' }} />}
-                {haveTshirt && <col style={{ width: '7%' }} />}
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '8%' }} />
+                {hasCpd && <col style={{ width: '72px' }} />}
+                <col />
+                <col />
+                <col style={{ width: '100px' }} />
+                <col style={{ width: '58px' }} />
+                <col style={{ width: hasCpd ? '120px' : '140px' }} />
+                <col style={{ width: '110px' }} />
+                {haveBarangay && <col style={{ width: '110px' }} />}
+                {haveTshirt && <col style={{ width: hasCpd ? '56px' : '100px' }} />}
+                <col style={{ width: '112px' }} />
+                <col style={{ width: hasCpd ? '200px' : '108px' }} />
               </colgroup>
               <thead>
                 <tr>
+                  {hasCpd && (
+                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">
+                    <span className="block">CPA</span>
+                    <span className="block mt-0.5 text-[10px] font-normal leading-tight text-gray-700">Check if participant is CPA</span>
+                  </th>
+                  )}
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LAST NAME</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FIRST NAME</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">M.I.</th>
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">SUFFIX</th>
+                  <th className="border border-gray-300 p-1 bg-gray-200 font-semibold text-gray-900">SUFFIX</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">POSITION</th>
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">LGU</th>
                   {haveBarangay && (
                   <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">BARANGAY</th>
                   )}
                   {haveTshirt && (
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">T-SHIRT</th>
+                  <th className={`border border-gray-300 ${hasCpd ? 'p-1' : 'p-2'} bg-gray-200 font-semibold text-gray-900 whitespace-nowrap`}>T-SHIRT</th>
                   )}
-                  <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">FOOD PREFERENCE</th>
-                  <th className="border border-gray-300 p-2 bg-gray-200 text-gray-900">ACTIONS</th>
+                  <th className="border border-gray-300 p-1 bg-gray-200 font-semibold text-gray-900">FOOD PREFERENCE</th>
+                  <th className="border border-gray-300 p-1 bg-gray-200 text-gray-900 whitespace-nowrap">ACTIONS</th>
                 </tr>
               </thead>
               <tbody>
                 {participants.map((participant) => {
                   const oicPrc = isPrcNaAllowedForParticipant((participant.position || '').toString());
+                  const cpaLocked = isCpaRowLocked(participant);
                   return (
                   <tr key={participant.id}>
-                    <td className={`border border-gray-300 p-1.5 md:p-2 bg-blue-50 ${isAnc ? 'min-w-[220px]' : 'min-w-[190px]'}`}>
+                    {hasCpd && (
+                    <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 text-center">
+                      <input
+                        type="checkbox"
+                        checked={!!participant.isCpa}
+                        onChange={(e) => handleCpaToggle(participant, e.target.checked)}
+                        className="rounded border-gray-300"
+                        aria-label="CPA"
+                      />
+                    </td>
+                    )}
+                    <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50">
                       <input
                         type="text"
                         value={participant.lastName}
                         onChange={(e) => updateParticipant(participant.id, 'lastName', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
-                        required
-                      />
-                    </td>
-                    <td className={`border border-gray-300 p-1.5 md:p-2 bg-blue-50 ${isAnc ? 'min-w-[220px]' : 'min-w-[190px]'}`}>
-                      <input
-                        type="text"
-                        value={participant.firstName}
-                        onChange={(e) => updateParticipant(participant.id, 'firstName', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        disabled={cpaLocked}
                         required
                       />
                     </td>
                     <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50">
+                      <input
+                        type="text"
+                        value={participant.firstName}
+                        onChange={(e) => updateParticipant(participant.id, 'firstName', e.target.value.toUpperCase())}
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        disabled={cpaLocked}
+                        required
+                      />
+                    </td>
+                    <td className="border border-gray-300 p-1 bg-blue-50">
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
@@ -1919,14 +2342,15 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           onChange={(e) => updateParticipant(participant.id, 'middleInit', e.target.value.toUpperCase())}
                           className="w-10 flex-shrink-0 px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
                           maxLength={2}
-                          disabled={!!participant.middleNameNotApplicable}
+                          disabled={cpaLocked || !!participant.middleNameNotApplicable}
                         />
-                        <label className="flex items-center gap-1 cursor-pointer flex-shrink-0">
+                        <label className="flex items-center gap-1 cursor-pointer flex-shrink-0 whitespace-nowrap">
                           <input
                             type="checkbox"
                             checked={!!participant.middleNameNotApplicable}
                             onChange={(e) => updateParticipant(participant.id, 'middleNameNotApplicable', e.target.checked)}
                             className="rounded border-gray-300"
+                            disabled={cpaLocked}
                           />
                           <span className="text-xs text-gray-600">N/A</span>
                         </label>
@@ -1937,7 +2361,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         type="text"
                         value={participant.suffix}
                         onChange={(e) => updateParticipant(participant.id, 'suffix', e.target.value.toUpperCase())}
-                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100 disabled:cursor-not-allowed"
+                        disabled={cpaLocked}
                         maxLength={12}
                       />
                     </td>
@@ -1945,7 +2370,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       <select
                         value={participant.position}
                         onChange={(e) => handlePositionChange(participant.id, e.target.value)}
-                        className="w-full px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1.5 md:py-1 border-0 bg-transparent uppercase text-gray-900 text-sm disabled:cursor-not-allowed"
+                        disabled={cpaLocked}
                         required
                       >
                         <option value="">Select Position</option>
@@ -2024,7 +2450,7 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       </>
                     ) : (
                       <>
-                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50 min-w-[140px]">
+                        <td className="border border-gray-300 p-1.5 md:p-2 bg-blue-50">
                           <input
                             type="text"
                             value={participant.lgu || lgu}
@@ -2039,8 +2465,8 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           <select
                             value={participant.barangay}
                             onChange={(e) => updateParticipant(participant.id, 'barangay', e.target.value)}
-                            className="w-full min-w-0 px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm"
-                            disabled={!lgu || !isBarangayEnabled(participant)}
+                            className="w-full min-w-0 px-2 py-1 border border-gray-300 rounded uppercase text-gray-900 bg-white text-sm disabled:bg-gray-100"
+                            disabled={cpaLocked || !lgu || !isBarangayEnabled(participant)}
                             required={isBarangayEnabled(participant)}
                             title={
                               !lgu
@@ -2058,14 +2484,18 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                       </>
                     )}
                     {haveTshirt && (
-                    <td className={`border border-gray-300 p-1 bg-blue-50 ${isAnc ? 'w-40' : 'w-40'}`}>
+                    <td className={`border border-gray-300 bg-blue-50 ${hasCpd ? 'p-0.5' : `p-1 ${isAnc ? 'w-40' : 'w-40'}`}`}>
                       <select
                         value={participant.tshirt}
                         onChange={(e) => updateParticipant(participant.id, 'tshirt', e.target.value)}
-                        className="w-full px-1 py-0.5 border-0 bg-transparent uppercase text-gray-900"
+                        className={hasCpd
+                          ? 'w-full min-w-0 px-0.5 py-0.5 border-0 bg-transparent uppercase text-gray-900 text-sm disabled:cursor-not-allowed'
+                          : 'w-full px-1 py-0.5 border-0 bg-transparent uppercase text-gray-900 disabled:cursor-not-allowed'}
+                        disabled={cpaLocked}
                         required
+                        aria-label="T-SHIRT"
                       >
-                        <option value="">Select Size</option>
+                        <option value="">{hasCpd ? 'Size' : 'Select Size'}</option>
                         {(isAnc ? ANC_TSHIRT_SIZES : TSHIRT_SIZES).map(size => (
                           <option key={size} value={size}>{size}</option>
                         ))}
@@ -2096,11 +2526,12 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         </div>
                       </td>
                     )}
-                    <td className="border border-gray-300 p-1 bg-blue-50 min-w-[140px]">
+                    <td className="border border-gray-300 p-1 bg-blue-50">
                       <select
                         value={participant.foodPreference || ''}
                         onChange={(e) => updateParticipant(participant.id, 'foodPreference', e.target.value)}
-                        className="w-full px-2 py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm"
+                        className="w-full px-2 py-1 border border-gray-300 rounded bg-white uppercase text-gray-900 text-sm disabled:bg-gray-100"
+                        disabled={cpaLocked}
                         required
                         aria-label="FOOD PREFERENCE"
                       >
@@ -2110,22 +2541,49 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                         ))}
                       </select>
                     </td>
-                    <td className="border border-gray-300 p-1">
-                      <div className="flex gap-1">
+                    <td className="border border-gray-300 p-1 whitespace-nowrap">
+                      <div className="flex flex-nowrap gap-1 justify-center">
+                        {hasCpd && participant.isCpa && cpaDetailsComplete(participant) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openCpaModal(participant, 'view', false)}
+                              className={`${ACTION_ICON_BTN} w-8 h-8 bg-gray-600 hover:bg-gray-700`}
+                              title="View CPA details"
+                              aria-label="View CPA details"
+                            >
+                              <ViewIcon />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openCpaModal(participant, 'edit', false)}
+                              className={`${ACTION_ICON_BTN} w-8 h-8 bg-amber-500 hover:bg-amber-600`}
+                              title="Edit CPA details"
+                              aria-label="Edit CPA details"
+                            >
+                              <ActionIcon d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => deleteParticipant(participant.id)}
-                          className="px-2 py-1 bg-red-500 text-white text-xs rounded hover:bg-red-600"
+                          className={`${ACTION_ICON_BTN} w-8 h-8 bg-red-500 hover:bg-red-600 disabled:bg-gray-400 disabled:cursor-not-allowed`}
+                          disabled={participants.length === 1}
+                          title="Delete participant"
+                          aria-label="Delete participant"
                         >
-                          Delete
+                          <ActionIcon d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                         </button>
                         <button
                           type="button"
                           onClick={() => insertParticipant(participant.id)}
                           disabled={participants.length >= MAX_PARTICIPANTS}
-                          className="px-2 py-1 bg-blue-500 text-white text-xs rounded hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                          className={`${ACTION_ICON_BTN} w-8 h-8 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed`}
+                          title="Insert participant"
+                          aria-label="Insert participant"
                         >
-                          Insert
+                          <ActionIcon d="M12 4v16m8-8H4" />
                         </button>
                       </div>
                     </td>
@@ -2186,6 +2644,24 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
             </div>
           )}
         </form>
+
+        {cpaModal && (
+          <CpaDetailsModal
+            mode={cpaModal.mode}
+            draft={cpaModal.draft}
+            error={cpaModalError}
+            haveTshirt={haveTshirt}
+            showBarangay={!isAnc && haveBarangay && getPositionLvl(cpaModal.draft.position) === 'BGY'}
+            tshirtSizes={isAnc ? ANC_TSHIRT_SIZES : TSHIRT_SIZES}
+            positions={getEffectivePositions(cpaModal.draft.lgu || lgu)}
+            barangayOptions={barangayOptions}
+            onChange={updateCpaDraft}
+            onFileChange={updateCpaDraftFile}
+            onPositionChange={handleCpaDraftPositionChange}
+            onSave={saveCpaModal}
+            onCancel={closeCpaModal}
+          />
+        )}
 
         {/* Error Modal */}
         {showErrorModal && (
@@ -2381,6 +2857,16 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                             {!isAnc && haveBarangay && (
                               <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{pendingFormData[`BRGY|${index}`] || '-'}</span></div>
                             )}
+                            {hasCpd && (pendingFormData[`CPA|${index}`] || '').toString().trim().toUpperCase() === 'Y' && (
+                              <>
+                                <div><span className="font-semibold text-gray-700">CPA:</span> <span className="text-gray-900">Y</span></div>
+                                <div><span className="font-semibold text-gray-700">PRC No:</span> <span className="text-gray-900">{pendingFormData[`PRCNUM|${index}`] || '-'}</span></div>
+                                <div><span className="font-semibold text-gray-700">Birth Date:</span> <span className="text-gray-900">{pendingFormData[`BIRTHDATE|${index}`] || '-'}</span></div>
+                                <div><span className="font-semibold text-gray-700">Expiry Date:</span> <span className="text-gray-900">{pendingFormData[`EXPIRYDATE|${index}`] || '-'}</span></div>
+                                <div><span className="font-semibold text-gray-700">Contact No:</span> <span className="text-gray-900">{pendingFormData[`CONTACTNUMBER|${index}`] || '-'}</span></div>
+                                <div><span className="font-semibold text-gray-700">Email:</span> <span className="text-gray-900 break-words">{pendingFormData[`EMAIL|${index}`] || '-'}</span></div>
+                              </>
+                            )}
                             {haveTshirt && (
                             <div><span className="font-semibold text-gray-700">T-Shirt:</span> <span className="text-gray-900">{pendingFormData[`TSHIRTSIZE|${index}`] || '-'}</span></div>
                             )}
@@ -2420,6 +2906,16 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                           )}
                           {!isAnc && haveBarangay && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[240px]">Barangay</th>
+                          )}
+                          {hasCpd && !isAnc && (
+                            <>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900">CPA</th>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[84px]">PRC No</th>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[90px]">Birth Date</th>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[90px]">Expiry Date</th>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[110px]">Contact No</th>
+                              <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 min-w-[140px]">Email</th>
+                            </>
                           )}
                           {haveTshirt && !isAnc && (
                             <th className="border border-gray-300 p-2 bg-gray-200 font-semibold text-gray-900 w-48">T-Shirt</th>
@@ -2464,6 +2960,16 @@ export default function RegistrationForm({ confcode }: { confcode?: string | nul
                               )}
                               {!isAnc && haveBarangay && (
                                 <td className="border border-gray-300 p-2 text-gray-900 min-w-[240px]">{pendingFormData[`BRGY|${index}`] || '-'}</td>
+                              )}
+                              {hasCpd && !isAnc && (
+                                <>
+                                  <td className="border border-gray-300 p-2 text-gray-900">{(pendingFormData[`CPA|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? 'Y' : 'N'}</td>
+                                  <td className="border border-gray-300 p-2 text-gray-900">{pendingFormData[`PRCNUM|${index}`] || '-'}</td>
+                                  <td className="border border-gray-300 p-2 text-gray-900">{pendingFormData[`BIRTHDATE|${index}`] || '-'}</td>
+                                  <td className="border border-gray-300 p-2 text-gray-900">{pendingFormData[`EXPIRYDATE|${index}`] || '-'}</td>
+                                  <td className="border border-gray-300 p-2 text-gray-900">{(pendingFormData[`CPA|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? (pendingFormData[`CONTACTNUMBER|${index}`] || '-') : '-'}</td>
+                                  <td className="border border-gray-300 p-2 text-gray-900 break-words">{(pendingFormData[`CPA|${index}`] || '').toString().trim().toUpperCase() === 'Y' ? (pendingFormData[`EMAIL|${index}`] || '-') : '-'}</td>
+                                </>
                               )}
                               {haveTshirt && (
                               <td className={`border border-gray-300 p-2 text-gray-900 ${isAnc ? 'w-64' : 'w-48'}`}>{pendingFormData[`TSHIRTSIZE|${index}`] || '-'}</td>

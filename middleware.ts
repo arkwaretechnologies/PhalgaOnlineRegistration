@@ -60,7 +60,9 @@ function getRateLimitConfig(path: string): RateLimitConfig {
     path.includes('/submit-registration') ||
     path.includes('/upload-payment-proof') ||
     path.includes('/update-payment-proof') ||
-    path.includes('/delete-payment-proof')
+    path.includes('/delete-payment-proof') ||
+    path.includes('/upload-cpa-id') ||
+    path.includes('/delete-cpa-id')
   ) {
     return RATE_LIMITS.critical;
   }

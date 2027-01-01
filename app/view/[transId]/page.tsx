@@ -36,10 +36,12 @@ interface RegistrationDetail {
   contactnum: string;
   prcnum: string;
   expirydate: string | null;
+  dateofbirth?: string | null;
   provincialleague?: string | null;
   phalgamember?: string | null;
   food_preference?: string | null;
   email: string;
+  cpa_id_url?: string | null;
 }
 
 interface PaymentProof {
@@ -119,6 +121,8 @@ export default function ViewRegistration() {
   const [paymentProofs, setPaymentProofs] = useState<PaymentProof[]>([]);
   const [currentViewingProof, setCurrentViewingProof] = useState<string | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [currentViewingCpaId, setCurrentViewingCpaId] = useState<string | null>(null);
+  const [cpaIdViewerError, setCpaIdViewerError] = useState('');
   const [deletingProof, setDeletingProof] = useState<{ regid: string; confcode: string; linenum: number } | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -133,6 +137,7 @@ export default function ViewRegistration() {
     is_anc?: string | null;
     have_tshirt?: string | null;
     have_barangay?: string | null;
+    has_cpd?: string | null;
     payment_close?: string | null;
   } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -266,6 +271,17 @@ export default function ViewRegistration() {
     fetchContacts();
   }, [header?.confcode]);
 
+  useEffect(() => {
+    if (!currentViewingCpaId) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeCpaIdViewer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentViewingCpaId]);
+
   // Fetch conference information by confcode so we show the exact venue and dates for this registration
   useEffect(() => {
     const confcode = header?.confcode;
@@ -315,6 +331,7 @@ export default function ViewRegistration() {
   const isAnc = (conference?.is_anc || '').toString().trim().toUpperCase() === 'Y';
   const haveTshirt = (conference?.have_tshirt || '').toString().trim().toUpperCase() !== 'N';
   const haveBarangay = (conference?.have_barangay || '').toString().trim().toUpperCase() !== 'N';
+  const hasCpd = (conference?.has_cpd || '').toString().trim().toUpperCase() === 'Y';
   const paymentClosed = (conference?.payment_close || '').toString().trim().toUpperCase() === 'Y';
   const PAYMENT_CLOSED_MESSAGE = 'Payment submission is now closed. Upload of proof of payment is no longer accepted.';
   const maxPaymentProofUploads = details.length;
@@ -399,6 +416,20 @@ export default function ViewRegistration() {
     }
     setCurrentViewingProof(url);
     setShowPaymentModal(true);
+  };
+
+  const closeCpaIdViewer = () => {
+    setCurrentViewingCpaId(null);
+    setCpaIdViewerError('');
+  };
+
+  const viewCpaId = (url?: string | null) => {
+    if (!url || url.includes('undefined')) {
+      toast.error('Invalid PRC ID image URL.');
+      return;
+    }
+    setCpaIdViewerError('');
+    setCurrentViewingCpaId(url);
   };
 
   const applySelectedFile = (file: File | undefined) => {
@@ -931,6 +962,31 @@ export default function ViewRegistration() {
                   {!isAnc && haveBarangay && (
                     <div><span className="font-semibold text-gray-700">Barangay:</span> <span className="text-gray-900">{detail.brgy || '-'}</span></div>
                   )}
+                  {(hasCpd || detail.dateofbirth || (!isAnc && detail.prcnum)) && (
+                    <>
+                      <div><span className="font-semibold text-gray-700">PRC No:</span> <span className="text-gray-900">{detail.prcnum || '-'}</span></div>
+                      <div><span className="font-semibold text-gray-700">Birth Date:</span> <span className="text-gray-900">{detail.dateofbirth || '-'}</span></div>
+                      <div><span className="font-semibold text-gray-700">Expiry Date:</span> <span className="text-gray-900">{detail.expirydate || '-'}</span></div>
+                      {!isAnc && (
+                        <>
+                          <div><span className="font-semibold text-gray-700">Contact No:</span> <span className="text-gray-900">{detail.contactnum || '-'}</span></div>
+                          <div><span className="font-semibold text-gray-700">Email:</span> <span className="text-gray-900 break-words">{detail.email || '-'}</span></div>
+                        </>
+                      )}
+                      {detail.cpa_id_url && (
+                        <div>
+                          <span className="font-semibold text-gray-700">PRC ID:</span>{' '}
+                          <button
+                            type="button"
+                            onClick={() => viewCpaId(detail.cpa_id_url)}
+                            className="text-blue-600 hover:text-blue-700 font-medium"
+                          >
+                            View ID
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                   {haveTshirt && (
                   <div><span className="font-semibold text-gray-700">T-Shirt Size:</span> <span className="text-gray-900">{detail.tshirtsize || '-'}</span></div>
                   )}
@@ -964,6 +1020,20 @@ export default function ViewRegistration() {
                   {!isAnc && haveBarangay && (
                     <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Barangay</th>
                   )}
+                  {(hasCpd || details.some((d) => d.dateofbirth || (!isAnc && d.prcnum))) && (
+                    <>
+                      <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">PRC No</th>
+                      <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Birth Date</th>
+                      <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Expiry Date</th>
+                      {!isAnc && (
+                        <>
+                          <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Contact No</th>
+                          <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">Email</th>
+                        </>
+                      )}
+                      <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">PRC ID</th>
+                    </>
+                  )}
                   {haveTshirt && (
                   <th className="border border-gray-300 px-3 sm:px-4 py-2 text-left text-xs sm:text-sm font-semibold text-gray-700">T-Shirt Size</th>
                   )}
@@ -994,6 +1064,30 @@ export default function ViewRegistration() {
                     )}
                     {!isAnc && haveBarangay && (
                       <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.brgy || '-'}</td>
+                    )}
+                    {(hasCpd || details.some((d) => d.dateofbirth || (!isAnc && d.prcnum))) && (
+                      <>
+                        <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.prcnum || '-'}</td>
+                        <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.dateofbirth || '-'}</td>
+                        <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.expirydate || '-'}</td>
+                        {!isAnc && (
+                          <>
+                            <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.contactnum || '-'}</td>
+                            <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700 break-words">{detail.email || '-'}</td>
+                          </>
+                        )}
+                        <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">
+                          {detail.cpa_id_url ? (
+                            <button
+                              type="button"
+                              onClick={() => viewCpaId(detail.cpa_id_url)}
+                              className="text-blue-600 hover:text-blue-700 font-medium"
+                            >
+                              View ID
+                            </button>
+                          ) : '-'}
+                        </td>
+                      </>
                     )}
                     {haveTshirt && (
                     <td className="border border-gray-300 px-3 sm:px-4 py-2 text-xs sm:text-sm text-gray-700">{detail.tshirtsize || '-'}</td>
@@ -1346,6 +1440,57 @@ export default function ViewRegistration() {
                   setShowPaymentModal(false);
                   setCurrentViewingProof(null);
                 }}
+                className="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white font-semibold py-3 sm:py-2 px-4 rounded-lg transition-colors text-sm sm:text-base touch-target"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {currentViewingCpaId && (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-[70] p-0 sm:p-4"
+          onClick={closeCpaIdViewer}
+        >
+          <div
+            className="bg-white rounded-none sm:rounded-lg shadow-xl w-full h-full sm:max-w-4xl sm:w-full sm:max-h-[90vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center p-3 sm:p-4 border-b border-gray-200">
+              <h3 className="text-base sm:text-lg font-semibold text-gray-800">PRC ID Image</h3>
+              <button
+                type="button"
+                onClick={closeCpaIdViewer}
+                className="text-gray-500 hover:text-gray-700 transition-colors touch-target no-touch-target p-1"
+                aria-label="Close image viewer"
+              >
+                <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto p-2 sm:p-4 bg-gray-100">
+              {cpaIdViewerError ? (
+                <p className="text-sm text-red-600 text-center py-10">{cpaIdViewerError}</p>
+              ) : (
+                <div className="flex items-center justify-center min-h-[400px] sm:min-h-[500px]">
+                  <img
+                    src={currentViewingCpaId}
+                    alt="PRC ID"
+                    className="max-w-full max-h-[75vh] sm:max-h-[70vh] object-contain rounded"
+                    onError={() => {
+                      setCpaIdViewerError('Failed to load PRC ID image. The file may have been deleted or the URL is invalid.');
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end p-3 sm:p-4 border-t border-gray-200 bg-gray-50">
+              <button
+                type="button"
+                onClick={closeCpaIdViewer}
                 className="w-full sm:w-auto bg-gray-600 hover:bg-gray-700 text-white font-semibold py-3 sm:py-2 px-4 rounded-lg transition-colors text-sm sm:text-base touch-target"
               >
                 Close
